@@ -114,10 +114,21 @@ Test-first, Vitest, plain fakes for Stripe and Sanity (`deps` objects), no netwo
 - `tests/unit/server/http.test.ts` — chunked body past the cap is rejected without `Content-Length`.
 - Existing suites must stay green.
 
-**Gate at every checkpoint:** `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, each run separately so a failure is never masked by a pipe.
+### 5.1 Verification ladder (owner requirement: nothing reaches production unverified)
+
+Every update climbs the whole ladder before it is called done. A rung that cannot run is reported as **not verified**, never skipped silently.
+
+1. **Red first.** Each new test is run and seen failing against the old code for the reason it names, then passing after the change.
+2. **Static + unit gate** after every task: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` — each run as its own command and its exit code read directly (no pipes into `tail`/`head`, which mask failures).
+3. **Browser e2e:** `pnpm test:e2e` (existing Playwright suites: homepage, static pages, cart UI) against a fresh production build, on a port not already in use, so a stale server is never re-tested.
+4. **Local end-to-end payment run** (Stripe **test mode** only): `pnpm dev` + `stripe listen --forward-to localhost:3000/api/webhooks/stripe`, then one test-card checkout. Verify in Sanity: exactly one order with `_id = order-<session id>`, correct items and totals, stock decremented once. Then `stripe events resend <event id>` and verify no second order and no second decrement. **This writes to the Sanity dataset**, so it needs the owner's go-ahead at run time; the test order is deleted and stock restored afterwards, and both are re-read to confirm.
+5. **Pull request CI** on GitHub must be green.
+6. **Vercel preview deployment** of the PR: smoke-test the storefront, product page, cart, sign-in, chat, and `/admin` load without errors (console and network checked).
+7. **Production** only after the owner approves the merge. Claude does not merge or deploy to production. Pre-merge tag `pre-commerce-service-layer` on `master` makes rollback one command.
 
 ## 6. Rollout and compatibility
 
+- One commit per task so any single change can be reverted on its own.
 - No schema change. No feature flag: the order document shape is unchanged, and the legacy `stripePaymentId` lookup keeps sessions paid before deploy idempotent.
 - In-flight Stripe retries for pre-deploy sessions: the webhook now derives items from line items instead of metadata. Line items have carried `product_data.metadata.productId` since before this change, so old sessions are handled.
 
@@ -131,3 +142,11 @@ Test-first, Vitest, plain fakes for Stripe and Sanity (`deps` objects), no netwo
 
 - **Oversell window:** stock is checked when the session is created, and payment cannot be refused afterwards, so two buyers of the last unit can both pay. Stock may go negative; the admin low-stock view surfaces it. Recorded in ADR 0006.
 - **Popular-search poisoning from many IPs:** rate limiting raises the cost but does not eliminate it. A moderation step is out of scope.
+
+## 9. Follow-on sub-project: performance
+
+The owner also asked for the site to be faster and more efficient. That is a separate sub-project with its own spec and approval, run after this one merges, because it touches different code (pages, images, bundles, caching) and must be driven by measurement, not guesses:
+
+1. Baseline: production build, Lighthouse on the key pages (home, shop, product, cart), bundle analyzer (`pnpm build:analyze`), and route-level server timings.
+2. Rank the opportunities by measured impact.
+3. Each optimisation ships with a before/after number from the same instrument and climbs the same verification ladder (§5.1).
