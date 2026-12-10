@@ -1,4 +1,3 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
 import { gateway, generateText } from "ai";
 import { safeParseJson } from "@/lib/ai/json-extract";
 import {
@@ -9,6 +8,7 @@ import {
   TOP_SELLING_PRODUCTS_QUERY,
   UNFULFILLED_ORDERS_QUERY,
 } from "@/lib/sanity/queries/stats";
+import { requireAdmin } from "@/lib/server/guards";
 import { client } from "@/sanity/lib/client";
 
 interface OrderItem {
@@ -67,19 +67,14 @@ interface RevenuePeriod {
 }
 
 export async function GET() {
-  const { userId } = await auth();
-  if (!userId) {
+  const admin = await requireAdmin();
+  if (!admin.ok) {
     return Response.json(
-      { success: false, error: "Unauthorized" },
-      { status: 401 },
-    );
-  }
-
-  const user = await currentUser();
-  if (user?.publicMetadata?.role !== "admin") {
-    return Response.json(
-      { success: false, error: "Forbidden" },
-      { status: 403 },
+      {
+        success: false,
+        error: admin.status === 401 ? "Unauthorized" : "Forbidden",
+      },
+      { status: admin.status },
     );
   }
 
