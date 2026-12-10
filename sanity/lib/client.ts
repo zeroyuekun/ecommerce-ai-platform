@@ -21,3 +21,7 @@ export const writeClient = createClient({
   useCdn: false,
   token: process.env.SANITY_API_WRITE_TOKEN,
 });
+
+// Read-only, published, and NOT served from the CDN. Use where a read must
+// see a write made seconds earlier: checkout stock checks, reindex jobs.
+export const freshClient = client.withConfig({ useCdn: false });
