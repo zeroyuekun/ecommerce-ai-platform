@@ -29,6 +29,10 @@ Out of scope: the RAG subsystem (`lib/ai/rag/**`) — it is already layered and 
 | 12 | Low | `getMyOrders` logs the Clerk user id and returns raw `error.message` to the model. | `lib/ai/tools/get-my-orders.ts:56,121` |
 | 13 | Low | No unit tests exist for the webhook or checkout. | `tests/unit/` |
 | 14 | Low | Stripe client and env checks are duplicated in three modules. | checkout, customer, webhook |
+| 15 | High | Sale items are charged full price. The product page shows and carts `salePrice`, but checkout charges `price`. The AI add-to-cart tool has the opposite mismatch (carts `price` for sale items). | `components/app/ProductInfo.tsx:273`, `lib/actions/checkout.ts:114`, `lib/ai/tools/add-to-cart.ts:124` |
+| 16 | Medium | Orders store the **billing** address (`customer_details.address`) as the shipping address. With `shipping_address_collection`, Stripe puts the ship-to address on `collected_information.shipping_details`. The success page shows the same wrong field. | `route.ts:136`, `lib/actions/checkout.ts:247` |
+
+Findings 15 and 16 were found while mapping the implementation plan, after the original review.
 
 Finding 10 (admin pages gated by sign-in only, not role) is **not** fixed here: writes on those pages go through the Sanity App SDK and are enforced by Sanity's own auth. It is recorded as a known gap in ADR 0006.
 
@@ -51,10 +55,13 @@ Rules:
 
 ### 3.1 Platform (`lib/server/`)
 
-- `env.ts` — `getStripeEnv()` returns `{ secretKey, webhookSecret }` validated with zod (non-empty), and `getBaseUrl()` (existing precedence: `NEXT_PUBLIC_BASE_URL` → `https://${VERCEL_URL}` → `http://localhost:3000`). Lazy, so importing a module never throws at build time. Scope is limited to the commerce variables; other subsystems keep their existing env handling.
+- `env.ts` — `getStripeSecretKey()` and `getStripeWebhookSecret()` (each throws `"<NAME> is not defined"` when unset or empty; separate so checkout never depends on the webhook secret), and `getBaseUrl()` (existing precedence: `NEXT_PUBLIC_BASE_URL` → `https://${VERCEL_URL}` → `http://localhost:3000`). Lazy, so importing a module never throws at build time. Scope is limited to the commerce variables; other subsystems keep their existing env handling.
 - `stripe.ts` — `getStripe()` lazy singleton with the pinned `apiVersion` (`2026-04-22.dahlia`).
 - `guards.ts` — `requireUser()` returns `{ userId, user }` or `null`; `requireAdmin()` returns `{ userId }` or a typed `"unauthorized" | "forbidden"` failure. `/api/admin/insights` switches to `requireAdmin()`.
 - `http.ts` — `readJsonWithLimit(request, maxBytes)` reads the body stream and aborts past `maxBytes` regardless of `Content-Length`; `clientIp(headers)` reads the first `x-forwarded-for` entry, falling back to `"unknown"`.
+
+- `sanity/lib/client.ts` gains `freshClient = client.withConfig({ useCdn: false })`: read-only, published perspective, no CDN. Used where a read must see a write made seconds earlier (checkout stock check, reindex worker).
+- `lib/pricing.ts` (client-safe) — `getEffectivePrice({ price, salePrice })`: the sale price when it is below the list price, else the list price. Mirrors the storefront's existing `isOnSale` rule. Used by checkout, the product page's add-to-cart, and the AI add-to-cart tool (fixes #15).
 
 ### 3.2 Services (`lib/services/`)
 
@@ -71,6 +78,7 @@ Rules:
   4. One transaction: `create` the order with deterministic `_id = "order-" + session.id`, plus one `dec({ stock })` patch per item. Atomic: both happen or neither (fixes #1).
   5. If the commit throws, read `order-<session.id>` with the write client. If it exists, another delivery won the race → return `{ status: "duplicate" }`. Otherwise rethrow so Stripe retries (fixes #2).
   6. Return `{ status: "created", orderId, orderNumber }`.
+- The order's `address` comes from `session.collected_information.shipping_details` (name + address), falling back to `customer_details` only when no shipping details exist (fixes #16). `getCheckoutSession` uses the same source for the success page.
 - Order document shape is unchanged (same fields, same `status: "paid"`), so admin pages, `ORDERS_BY_USER_QUERY` and the chatbot tools need no changes.
 
 **`customers.ts`**
