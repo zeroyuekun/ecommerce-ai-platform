@@ -53,9 +53,7 @@ export function createGetMyOrdersTool(userId: string | null) {
       "Get the current user's orders. Can optionally filter by order status. Only works for authenticated users.",
     inputSchema: getMyOrdersSchema,
     execute: async ({ status }) => {
-      console.log("[GetMyOrders] Fetching orders for user:", userId, {
-        status,
-      });
+      console.log("[GetMyOrders] Fetching orders", { status });
 
       try {
         const { data: orders } = await sanityFetch({
@@ -118,8 +116,7 @@ export function createGetMyOrdersTool(userId: string | null) {
           orders: [],
           totalOrders: 0,
           isAuthenticated: true,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
+        } satisfies GetMyOrdersResult;
       }
     },
   });
