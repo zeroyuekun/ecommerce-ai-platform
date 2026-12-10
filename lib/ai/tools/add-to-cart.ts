@@ -2,6 +2,7 @@ import { tool } from "ai";
 import { defineQuery } from "next-sanity";
 import { z } from "zod";
 import { getStockStatus } from "@/lib/constants/stock";
+import { getEffectivePrice } from "@/lib/pricing";
 import { formatPrice } from "@/lib/utils";
 import { sanityFetch } from "@/sanity/lib/live";
 
@@ -13,6 +14,7 @@ const PRODUCT_BY_SLUG_QUERY = defineQuery(`*[
   name,
   "slug": slug.current,
   price,
+  salePrice,
   stock,
   "imageUrl": images[0].asset->url
 }`);
@@ -25,6 +27,7 @@ const PRODUCT_BY_NAME_QUERY = defineQuery(`*[
   name,
   "slug": slug.current,
   price,
+  salePrice,
   stock,
   "imageUrl": images[0].asset->url
 }`);
@@ -115,14 +118,15 @@ export const addToCartTool = tool({
         } satisfies AddToCartResult;
       }
 
+      const unitPrice = getEffectivePrice(product);
       return {
         success: true,
         message: `Added ${quantity}x ${product.name} to your cart.`,
         cartItem: {
           productId: product._id,
           name: product.name ?? "Unknown Product",
-          price: product.price ?? 0,
-          priceFormatted: product.price ? formatPrice(product.price) : "$0.00",
+          price: unitPrice,
+          priceFormatted: unitPrice ? formatPrice(unitPrice) : "$0.00",
           quantity,
           image: product.imageUrl ?? undefined,
           slug: product.slug ?? "",

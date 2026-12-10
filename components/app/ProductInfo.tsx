@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { StockBadge } from "@/components/app/StockBadge";
 import { COLOR_SWATCHES } from "@/lib/constants/filters";
+import { getEffectivePrice } from "@/lib/pricing";
 import { useCartActions } from "@/lib/store/cart-store-provider";
 import { useChatActions } from "@/lib/store/chat-store-provider";
 import { cn, formatPrice } from "@/lib/utils";
@@ -270,7 +271,7 @@ export function ProductInfo({
         <QuantityAddToCart
           productId={product._id}
           name={product.name ?? "Unknown Product"}
-          price={product.salePrice ?? product.price ?? 0}
+          price={getEffectivePrice(product)}
           image={imageUrl ?? undefined}
           stock={product.stock ?? 0}
         />
