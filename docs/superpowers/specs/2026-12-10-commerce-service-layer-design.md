@@ -1,0 +1,133 @@
+# Commerce Service Layer — Design
+
+**Date:** 2026-12-10
+**Branch:** `refactor/commerce-service-layer`
+**Status:** Approved design, pending spec review
+
+## 1. Why
+
+A senior-level review of the commerce core (checkout, Stripe webhook, customer sync, public server actions) at `ed823d1` found two high-severity and several medium-severity defects. Most share one structural cause: business logic lives inside route handlers and `"use server"` modules, so it cannot be unit-tested, the same client setup is copy-pasted, and a module meant to be internal is exported as a callable server action.
+
+This change fixes the defects and introduces a small layered structure for the commerce core so the fixes stay fixed.
+
+Out of scope: the RAG subsystem (`lib/ai/rag/**`) — it is already layered and has its own test suite.
+
+## 2. Review findings this design closes
+
+| # | Severity | Defect | Location (at `ed823d1`) |
+|---|----------|--------|--------------------------|
+| 1 | High | Order create and stock decrement are two writes. If the stock write fails, the Stripe retry hits the idempotency early-return and stock is never decremented. ADR 0001 claims this is atomic. | `app/api/webhooks/stripe/route.ts:149-177` |
+| 2 | High | Idempotency is check-then-create, and the check reads through the CDN client. Concurrent or fast-retried deliveries can create duplicate orders and double-decrement stock. | `route.ts:65`, `sanity/lib/client.ts:13` |
+| 3 | Medium | `payment_status` is never checked; ADR 0001 says orders are created only when it is `"paid"`. Latent while checkout is card-only. | `route.ts:48` |
+| 4 | Medium | `productIds` metadata is a comma-joined list. Stripe metadata values are capped at 500 characters, so a cart of 14+ distinct UUID-keyed products fails checkout with a generic error. | `lib/actions/checkout.ts:133` |
+| 5 | Medium | `getOrCreateStripeCustomer(email, name, clerkUserId)` is exported from a `"use server"` module with no auth check and trusts caller-supplied identity. | `lib/actions/customer.ts:19` |
+| 6 | Medium | `recordSearch` and `subscribeNewsletter` are unauthenticated, unbounded, un-rate-limited Sanity writes. `recordSearch` output is shown to every visitor as "popular searches". | `lib/actions/search.ts:12`, `lib/actions/newsletter.ts:5` |
+| 7 | Medium | Cart quantities are not validated server-side (integer, ≥ 1), and duplicate product lines are stock-checked separately, so their sum can exceed stock. | `lib/actions/checkout.ts:66-88` |
+| 8 | Medium | Reindex worker returns 404 for a deleted product, so its Pinecone chunks are never removed; it also reads through the CDN and can index a stale revision. | `app/api/jobs/reindex-product/route.ts:84` |
+| 9 | Low | Chat body cap trusts `Content-Length`; a chunked body is read without limit. | `app/api/chat/route.ts:85` |
+| 11 | Low | Checkout uses `emailAddresses[0]` instead of the primary email. | `lib/actions/checkout.ts:121` |
+| 12 | Low | `getMyOrders` logs the Clerk user id and returns raw `error.message` to the model. | `lib/ai/tools/get-my-orders.ts:56,121` |
+| 13 | Low | No unit tests exist for the webhook or checkout. | `tests/unit/` |
+| 14 | Low | Stripe client and env checks are duplicated in three modules. | checkout, customer, webhook |
+
+Finding 10 (admin pages gated by sign-in only, not role) is **not** fixed here: writes on those pages go through the Sanity App SDK and are enforced by Sanity's own auth. It is recorded as a known gap in ADR 0006.
+
+## 3. Architecture
+
+Three layers, each with one job:
+
+```
+app/api/**/route.ts, lib/actions/*.ts      ADAPTERS  — auth, parse/validate input, call a service, map result to HTTP / action result
+            │
+lib/services/*.ts                          SERVICES  — business rules; dependencies passed in; no Next.js imports
+            │
+lib/server/*.ts                            PLATFORM  — env, singleton clients, guards, HTTP helpers; `import "server-only"`
+```
+
+Rules:
+- Services never import `next/*`, never read `process.env` directly, and receive their clients as arguments (a `deps` object). This makes them unit-testable with plain fakes.
+- Adapters contain no business rules. A route handler should read top to bottom as: authenticate → parse → call service → respond.
+- Only adapters are exported from `"use server"` files. Anything else moves out.
+
+### 3.1 Platform (`lib/server/`)
+
+- `env.ts` — `getStripeEnv()` returns `{ secretKey, webhookSecret }` validated with zod (non-empty), and `getBaseUrl()` (existing precedence: `NEXT_PUBLIC_BASE_URL` → `https://${VERCEL_URL}` → `http://localhost:3000`). Lazy, so importing a module never throws at build time. Scope is limited to the commerce variables; other subsystems keep their existing env handling.
+- `stripe.ts` — `getStripe()` lazy singleton with the pinned `apiVersion` (`2026-04-22.dahlia`).
+- `guards.ts` — `requireUser()` returns `{ userId, user }` or `null`; `requireAdmin()` returns `{ userId }` or a typed `"unauthorized" | "forbidden"` failure. `/api/admin/insights` switches to `requireAdmin()`.
+- `http.ts` — `readJsonWithLimit(request, maxBytes)` reads the body stream and aborts past `maxBytes` regardless of `Content-Length`; `clientIp(headers)` reads the first `x-forwarded-for` entry, falling back to `"unknown"`.
+
+### 3.2 Services (`lib/services/`)
+
+**`checkout.ts`**
+- `validateCart(items, products)` — pure. Rejects empty carts and more than 100 lines (Stripe's line-item ceiling). Requires each quantity to be an integer ≥ 1. Merges duplicate `productId` lines by summing quantities **before** the stock check. Returns `{ ok: true, items: ValidatedItem[] } | { ok: false, error: string }` with the same user-facing messages as today.
+- `buildLineItems(validated)` — pure. Same Stripe `price_data` shape as today, with `product_data.metadata.productId`.
+- `createCheckoutSession(deps, { userId, email, name, items })` — fetches products, validates, gets or creates the customer, creates the Stripe session. Session metadata keeps only `clerkUserId`, `userEmail`, `sanityCustomerId`; the item list is no longer duplicated into metadata (fixes #4).
+
+**`orders.ts`**
+- `fulfillCheckoutSession(deps, session)`:
+  1. If `session.payment_status !== "paid"`, return `{ status: "skipped-unpaid" }` (fixes #3).
+  2. Legacy guard: look up an existing order by `stripePaymentId` using the **non-CDN** write client. Covers sessions paid before this change, whose orders have random ids. If found, return `{ status: "duplicate" }`.
+  3. Derive items from `stripe.checkout.sessions.listLineItems(session.id, { expand: ["data.price.product"], limit: 100 })`: `productId` from product metadata, `quantity` from the line item, `priceAtPurchase = amount_total / 100 / quantity`. A line item without a `productId` throws (500 → Stripe retries; it is a data defect that must surface).
+  4. One transaction: `create` the order with deterministic `_id = "order-" + session.id`, plus one `dec({ stock })` patch per item. Atomic: both happen or neither (fixes #1).
+  5. If the commit throws, read `order-<session.id>` with the write client. If it exists, another delivery won the race → return `{ status: "duplicate" }`. Otherwise rethrow so Stripe retries (fixes #2).
+  6. Return `{ status: "created", orderId, orderNumber }`.
+- Order document shape is unchanged (same fields, same `status: "paid"`), so admin pages, `ORDERS_BY_USER_QUERY` and the chatbot tools need no changes.
+
+**`customers.ts`**
+- `getOrCreateStripeCustomer(deps, { email, name, clerkUserId })` — moved verbatim from `lib/actions/customer.ts` into a non-action module (fixes #5). `lib/actions/customer.ts` is deleted.
+
+### 3.3 Adapters
+
+- **Stripe webhook route** — verify signature (unchanged), on `checkout.session.completed` call `fulfillCheckoutSession`, return 200; on thrown error return 500 (Stripe retries). Logs the result status.
+- **`lib/actions/checkout.ts`** — `createCheckoutSession(items)` becomes: `requireUser()` → primary email (`user.primaryEmailAddress?.emailAddress`, fixes #11) → service. `getCheckoutSession` keeps its ownership check and uses `getStripe()`.
+- **`lib/actions/search.ts`** — `recordSearch`: trim, lowercase, cap to 100 characters, rate-limit by IP (30/min). Over the limit: return silently, as today's error path does.
+- **`lib/actions/newsletter.ts`** — cap email at 254 characters, rate-limit by IP (5/min), unchanged messages, plus a "Too many attempts" message when limited.
+- **Chat route** — replace the header-only check with `readJsonWithLimit(request, 256 KiB)` (fixes #9).
+- **Reindex worker** — read the product with `useCdn: false`; on "not found", call the existing `deleteByProductId(productId)` from `lib/ai/rag/store.ts` and return 200 so QStash stops retrying (fixes #8).
+- **`getMyOrders` tool** — drop the user id from logs and the raw error message from the tool result (fixes #12).
+
+Rate limiting reuses `createRateLimiter` from `lib/ai/rate-limit.ts` (Upstash when configured, in-memory otherwise, per ADR 0004).
+
+## 4. Error handling
+
+- Services return discriminated results for expected outcomes (`skipped-unpaid`, `duplicate`, validation failures) and **throw** only for unexpected faults. Adapters map: expected → 2xx / user message; thrown → 500 / generic message, logged with `console.error` as today.
+- The webhook never returns 4xx for a processing failure, because Stripe does not retry 4xx.
+
+## 5. Testing
+
+Test-first, Vitest, plain fakes for Stripe and Sanity (`deps` objects), no network.
+
+- `tests/unit/services/orders.test.ts`
+  - creates order and stock patches in **one** transaction with id `order-<session.id>`
+  - unpaid session → `skipped-unpaid`, no writes
+  - legacy order found by `stripePaymentId` → `duplicate`, no writes
+  - commit throws and doc now exists → `duplicate`
+  - commit throws and doc absent → rethrows
+  - 14 line items with UUID product ids → all 14 in the order (regression for #4)
+  - line item missing `productId` → throws
+- `tests/unit/services/checkout.test.ts`
+  - duplicate lines merged before the stock check (sum > stock → rejected)
+  - quantity 0, negative, fractional → rejected
+  - more than 100 lines → rejected
+  - out of stock / missing product → today's messages
+  - metadata no longer carries `productIds`/`quantities`
+- `tests/unit/server/http.test.ts` — chunked body past the cap is rejected without `Content-Length`.
+- Existing suites must stay green.
+
+**Gate at every checkpoint:** `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, each run separately so a failure is never masked by a pipe.
+
+## 6. Rollout and compatibility
+
+- No schema change. No feature flag: the order document shape is unchanged, and the legacy `stripePaymentId` lookup keeps sessions paid before deploy idempotent.
+- In-flight Stripe retries for pre-deploy sessions: the webhook now derives items from line items instead of metadata. Line items have carried `product_data.metadata.productId` since before this change, so old sessions are handled.
+
+## 7. Documentation
+
+- New ADR `docs/adr/0006-commerce-service-layer.md` (layering rules, known gaps: admin page role gate, oversell window between session creation and payment).
+- Amend ADR 0001: the atomicity and `payment_status` claims become true; record the deterministic order id.
+- README and CHANGELOG updates happen in the final docs step, after `/simplify`.
+
+## 8. Known residual risks (accepted)
+
+- **Oversell window:** stock is checked when the session is created, and payment cannot be refused afterwards, so two buyers of the last unit can both pay. Stock may go negative; the admin low-stock view surfaces it. Recorded in ADR 0006.
+- **Popular-search poisoning from many IPs:** rate limiting raises the cost but does not eliminate it. A moderation step is out of scope.
