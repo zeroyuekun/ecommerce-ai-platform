@@ -10,8 +10,9 @@ import { verifySignatureAppRouter } from "@upstash/qstash/nextjs";
 import { z } from "zod";
 import type { ChunkableProduct } from "@/lib/ai/rag/indexer/chunk";
 import { indexProduct } from "@/lib/ai/rag/indexer/index-product";
+import { deleteByProductId } from "@/lib/ai/rag/store";
 import { captureException } from "@/lib/monitoring";
-import { client as sanityClient } from "@/sanity/lib/client";
+import { freshClient } from "@/sanity/lib/client";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -77,14 +78,24 @@ async function handler(request: Request) {
   }
 
   try {
-    const product =
-      (await sanityClient.fetch<SanityProduct | null>(PRODUCT_QUERY, {
-        id: parsed.data.productId,
-      })) ?? null;
+    // Fresh read: the webhook fires right after a mutation, before the CDN
+    // catches up, so a CDN read could index the previous revision.
+    const product = await freshClient.fetch<SanityProduct | null>(
+      PRODUCT_QUERY,
+      { id: parsed.data.productId },
+    );
     if (!product) {
-      return new Response(JSON.stringify({ error: "product not found" }), {
-        status: 404,
-      });
+      // Deleted or unpublished: remove its chunks so the assistant stops
+      // recommending it, and return 200 so QStash does not retry.
+      await deleteByProductId(parsed.data.productId);
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          deleted: true,
+          productId: parsed.data.productId,
+        }),
+        { status: 200 },
+      );
     }
     const result = await indexProduct(toChunkable(product));
     return new Response(JSON.stringify({ ok: true, ...result }), {
