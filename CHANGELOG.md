@@ -6,6 +6,23 @@ All notable changes to this project are documented here, in reverse chronologica
 
 ## 2026-12-11
 
+### Performance pass (measured)
+Lighthouse, production build, default mobile profile, median of 3 runs:
+
+| Page | Score | LCP | Total Blocking Time | JavaScript | Total download |
+|---|---|---|---|---|---|
+| Home | 61 → 72 | 8.3 → 8.2 s | 442 → 96 ms | 878 → 656 KB | 33.4 MB → 1.5 MB |
+| Shop | 65 → 69 | 7.5 → 6.7 s | 303 → 239 ms | 874 → 670 KB | 1.5 → 1.3 MB |
+| Product | 66 → 69 | 7.4 → 6.4 s | 333 → 267 ms | 868 → 665 KB | 1.3 → 1.1 MB |
+| Category | 66 → 72 | 7.4 → 6.3 s | 315 → 173 ms | 874 → 671 KB | 1.3 → 1.1 MB |
+
+- Re-encoded the homepage video: 32.5 MB to 1.2 MB. The source was corrupt; only 220 of 319 frames decoded. It is now lazy-loaded with a poster frame.
+- The AI chat (`ChatSheet`) loads on first open via `LazyChatSheet` and stays mounted afterwards.
+- `posthog-js` is imported only when `NEXT_PUBLIC_POSTHOG_KEY` is set; the unused context provider was removed.
+- First-row product images and the hero load with `loading="eager"` + `fetchPriority="high"`, replacing the `priority` prop that Next.js 16 deprecates.
+- Geist Mono is no longer preloaded.
+- Checked against the build from before this pass: the `transformAlgorithm is not a function` server error, logged when Lighthouse aborts a streaming page during a cold start, appears on both builds (4 vs 5 errors), so it was not introduced here.
+
 ### Newsletter offer now delivers
 - The "Get 15% Off" banner emails new subscribers the Stripe promotion code `WELCOME15` (15% off, first order only). Before, the banner promised a code that was never sent and did not exist.
 - The email goes through free Gmail SMTP (Nodemailer). Without `GMAIL_USER` / `GMAIL_APP_PASSWORD` it is logged and the code is shown on screen.

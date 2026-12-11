@@ -80,8 +80,13 @@ export function ProductGrid({ products }: ProductGridProps) {
 
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3 lg:grid-cols-4">
-      {grouped.map((product) => (
-        <ProductCard key={product._id} product={product} />
+      {grouped.map((product, index) => (
+        <ProductCard
+          key={product._id}
+          product={product}
+          // First row on the widest layout (4 columns) holds the LCP image.
+          priority={index < 4}
+        />
       ))}
     </div>
   );

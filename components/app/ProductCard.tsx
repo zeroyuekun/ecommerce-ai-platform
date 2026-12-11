@@ -15,11 +15,14 @@ type Product = FILTER_PRODUCTS_BY_NAME_QUERYResult[number] & {
 interface ProductCardProps {
   product: Product;
   compact?: boolean;
+  /** Load the image eagerly at high priority (first row of a grid: the LCP candidates). */
+  priority?: boolean;
 }
 
 export const ProductCard = memo(function ProductCard({
   product,
   compact = false,
+  priority = false,
 }: ProductCardProps) {
   const [activeVariantIndex, setActiveVariantIndex] = useState(0);
 
@@ -58,6 +61,7 @@ export const ProductCard = memo(function ProductCard({
               fill
               className="object-cover transition-all duration-700 ease-out group-hover:scale-105"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              {...(priority && { loading: "eager", fetchPriority: "high" })}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-zinc-300 dark:text-zinc-600">

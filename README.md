@@ -273,6 +273,25 @@ Most of the defects shared one cause: business logic lived inside route handlers
 
 **Known gaps** (recorded in ADR-0006): two buyers can still pay for the last unit, because stock is checked at checkout, not at payment; admin pages require sign-in but not the admin role (Sanity enforces writes); popular-search entries are rate-limited but not moderated.
 
+## Performance Pass (2026-12-11)
+
+Measured first, then fixed. Lighthouse ran on a production build with the default mobile profile; each figure is the median of 3 runs.
+
+| Page | Score | LCP | Total Blocking Time | JavaScript | Total download |
+|---|---|---|---|---|---|
+| Home | 61 → 72 | 8.3 → 8.2 s | 442 → 96 ms | 878 → 656 KB | 33.4 MB → 1.5 MB |
+| Shop | 65 → 69 | 7.5 → 6.7 s | 303 → 239 ms | 874 → 670 KB | 1.5 → 1.3 MB |
+| Product | 66 → 69 | 7.4 → 6.4 s | 333 → 267 ms | 868 → 665 KB | 1.3 → 1.1 MB |
+| Category | 66 → 72 | 7.4 → 6.3 s | 315 → 173 ms | 874 → 671 KB | 1.3 → 1.1 MB |
+
+- **Homepage video:** it was 32.5 MB at 19.5 Mbps and, it turned out, corrupt after 9 s (only 220 of 319 frames decode). It was re-encoded to 1.2 MB with no visible difference. It now loads only as it scrolls into view, with a 65 KB poster frame until then and the poster only for visitors who prefer reduced motion.
+- **AI chat code** (~160 KB) now loads the first time the chat is opened, not on every page.
+- **PostHog** (~60 KB) is only downloaded when an analytics key is configured.
+- **LCP images:** the first row of the shop grid and the homepage hero load eagerly at high priority. The shop's LCP image was being lazy-loaded.
+- **Fonts:** the chat-only mono font is no longer preloaded on every page.
+
+**Not fixed yet.** The homepage LCP is the hero text, which waits about 7–8 s on simulated mobile. The measurements point to main-thread work during startup, plus Clerk's development-instance handshake redirect (about 1.5 s on a first visit), not to downloads.
+
 ## Rollback
 
 Each major audit is pinned to a git tag so any stage can be restored in a single command.

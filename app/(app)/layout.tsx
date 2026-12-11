@@ -2,9 +2,9 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { AppShell } from "@/components/app/AppShell";
 import { CartSheet } from "@/components/app/CartSheet";
 import { ChatFab } from "@/components/app/ChatFab";
-import { ChatSheet } from "@/components/app/ChatSheet";
 import { Footer } from "@/components/app/Footer";
 import { Header } from "@/components/app/Header";
+import { LazyChatSheet } from "@/components/app/LazyChatSheet";
 import { NewsletterBanner } from "@/components/app/NewsletterBanner";
 import { Toaster } from "@/components/ui/sonner";
 import { ALL_CATEGORIES_QUERY } from "@/lib/sanity/queries/categories";
@@ -36,7 +36,7 @@ async function AppLayout({ children }: { children: React.ReactNode }) {
               <Footer />
             </AppShell>
             <CartSheet />
-            <ChatSheet />
+            <LazyChatSheet />
             <ChatFab />
             <Toaster position="bottom-center" />
             <SanityLive />

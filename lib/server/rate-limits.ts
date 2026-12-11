@@ -25,7 +25,6 @@ function limiterFor(name: keyof typeof LIMITS): RateLimiterBackend {
   return limiter;
 }
 
-/** True when the calling client is still within the named limit. */
 export async function withinRateLimit(
   name: keyof typeof LIMITS,
 ): Promise<boolean> {

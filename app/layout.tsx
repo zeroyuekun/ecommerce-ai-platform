@@ -18,6 +18,8 @@ const cormorant = Cormorant_Garamond({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Only used for inline code in chat replies; don't preload it on every page.
+  preload: false,
 });
 
 export const metadata: Metadata = {
