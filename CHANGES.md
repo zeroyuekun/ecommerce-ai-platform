@@ -1,6 +1,6 @@
 # What I Changed (And Why)
 
-Kozy is a full-stack e-commerce platform I built for premium Australian furniture. Below is a breakdown of the design decisions, features, and technical work that went into it.
+Kozy is a full-stack e-commerce platform for premium Australian furniture. It started from Sonny Sangha's (Papa React) [AI e-commerce tutorial](https://www.youtube.com/watch?v=BHjcpEsqHx4), which provided the storefront skeleton, Stripe checkout, Clerk AgentKit tools, and the Sanity App SDK admin. This page covers what I changed and built on top of it, and why.
 
 ---
 
@@ -78,9 +78,9 @@ Where customers spend most of their time, so this got the heaviest rework.
 
 ## Checkout & Orders
 
-**Stripe checkout**: Customers check out through Stripe with shipping address collection supporting 44 countries. Stock is validated against the database before the checkout session is created — if something went out of stock while in the cart, the customer is told before they pay.
+**Stripe checkout**: Customers check out through Stripe with shipping address collection supporting 51 countries. Stock is validated against the database before the checkout session is created — if something went out of stock while in the cart, the customer is told before they pay.
 
-**Order creation via webhooks**: Orders are only created after Stripe confirms payment, not when the customer clicks "pay." This means there's never a situation where an order exists without a successful payment. Stock is decremented at the same time.
+**Order creation via webhooks**: Orders are only created after Stripe confirms payment, not when the customer clicks "pay." This means there's never a situation where an order exists without a successful payment. The order and its stock decrements are written in a single transaction, so one can never happen without the other (see "Checkout & Payment Rebuild" below).
 
 **Order history**: Signed-in customers can view all their past orders at `/orders`, with individual order detail pages showing items, status, shipping address, and totals.
 
@@ -171,6 +171,33 @@ The original chatbot used keyword search — type "Japandi" and you'd get nothin
 
 ---
 
+## Checkout & Payment Rebuild
+
+A second review of the money path, run as a senior-engineer code review, found 16 defects. Several would have cost real money or orders:
+
+- **Sale items were charged full price.** The product page put the sale price in the cart, but checkout charged the list price, and the AI assistant quoted the list price. All of them now use one pricing rule, so the price a customer sees is the price they pay.
+- **Stock could silently stop decreasing.** The order and the stock update were two separate writes. If the second one failed, Stripe's retry saw the order and skipped the stock update. They are now one atomic write.
+- **Webhook retries could double-create orders.** The duplicate check read from a cache and raced with concurrent deliveries. Each checkout now maps to exactly one order id, and the database itself rejects a second copy.
+- **Big carts couldn't check out.** Product ids were packed into a Stripe field capped at 500 characters, so carts of 14+ products failed. Order items now come from Stripe's own line items.
+- **Orders stored the billing address as the shipping address.**
+- **Unauthenticated writes were unbounded.** Search tracking and newsletter signup now cap input length and rate-limit per visitor. An internal customer-sync function was exported in a way that could make it publicly callable; it now lives in a server-only module.
+
+The root cause of most of these was structure, not individual mistakes: business logic lived inside route handlers, where it couldn't be tested. I split the commerce code into three layers:
+
+- **Thin adapters:** routes and server actions.
+- **Services:** checkout, orders and customers. Their dependencies are passed in, so they can be tested with plain fakes.
+- **A server-only platform layer:** config, the Stripe client, auth guards and rate limits.
+
+The decision is written up in [ADR-0006](./docs/adr/0006-commerce-service-layer.md).
+
+Every fix was written test-first; the test suite grew from 172 to 246 tests. I then ran a real test-mode Stripe payment through the live webhook and database:
+
+- one order was created, and stock went down once;
+- resending the event was correctly treated as a duplicate;
+- a forced duplicate write was rejected by the database, and its stock change was rolled back.
+
+---
+
 ## Testing
 
 Built a chatbot integration test script (`tools/test-chatbot.ts`) that validates the entire AI tool pipeline without making any AI API calls — so it costs nothing to run. It connects to real Sanity data and exercises each tool the chatbot uses:
@@ -192,4 +219,4 @@ Run with `npx tsx tools/test-chatbot.ts`.
 - **Newsletter signup** — form in the footer with a Sanity schema and server action to store subscriptions
 - **Search analytics** — logs what customers search for to Sanity, and the most popular searches appear as suggestions in the search bar
 - **SEO foundations** — added `robots.ts` and `sitemap.ts` so search engines can find and index the site, plus page titles, descriptions, and social media preview images on product pages
-- **Project setup** — professional README with architecture decisions, MIT license, and full project documentation
+- **Project setup** — README with architecture decisions (ADRs), licensing that matches the upstream CC BY-NC 4.0 terms, and full project documentation

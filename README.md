@@ -2,6 +2,8 @@
 
 A full-stack e-commerce platform for a premium Australian furniture brand, built with Next.js 16, Sanity CMS, and an AI shopping assistant. Customers browse products with real-time inventory, chat with an AI agent that searches the catalog and takes actions, and check out through Stripe. Store owners manage everything from an admin dashboard with AI-generated sales insights.
 
+**Origins.** The project started from Sonny Sangha's (Papa React) [AI e-commerce tutorial](https://www.youtube.com/watch?v=BHjcpEsqHx4) and its [source repo](https://github.com/sonnysangha/ecommerce-ai-nextjs-16-sanity-clerk-agentkit-stripe-checkout-vercel-ai-agents): the storefront skeleton, Stripe checkout, Clerk AgentKit tools, Sanity App SDK admin, and AI insights. Everything else in this README is what I built on top of it: the Kozy redesign, the RAG shopping assistant, production hardening, the commerce service layer, and the test suites. [`CHANGES.md`](./CHANGES.md) explains each change and the reasoning behind it.
+
 ## Design
 
 The storefront design is inspired by luxury and modern furniture brands like Van Cleef & Arpels, Crate & Barrel, West Elm, and Mocka.com.au — clean layouts, generous whitespace, and letting product photography do the talking. The UI uses a grayscale palette with Cormorant Garamond for headings and DM Sans for body text, giving it an editorial feel. Full dark mode is supported across the entire site with a toggle in the header.
@@ -29,7 +31,7 @@ The storefront design is inspired by luxury and modern furniture brands like Van
 - Collapsible product detail sections (Description, Specifications, Shipping & Returns, Care Instructions)
 - Related products carousel ("You May Also Like")
 - Persistent shopping cart with stock validation at checkout
-- Stripe checkout with shipping address collection (44 countries)
+- Stripe checkout with shipping address collection (51 countries)
 - Order history and individual order tracking pages
 - Real-time inventory updates via Sanity Live (no polling)
 - Loading skeletons throughout for smooth page transitions
@@ -104,15 +106,21 @@ app/
   (admin)/admin/        # Admin dashboard
   api/
     chat/               # AI chat endpoint
-    webhooks/stripe/    # Stripe webhook handler
+    webhooks/stripe/    # Stripe webhook adapter → lib/services/orders
+    webhooks/sanity-rag/# Sanity → QStash reindex trigger
+    jobs/               # QStash worker (RAG reindex)
+    admin/insights/     # AI sales insights (admin only)
   studio/               # Embedded Sanity Studio
 components/
   app/                  # Customer UI components
   admin/                # Admin UI components
   ui/                   # shadcn/ui components
 lib/
-  ai/                   # AI agent config and tools
-  actions/              # Server actions (checkout, newsletter, search)
+  ai/                   # AI agent config, tools, and RAG pipeline
+  actions/              # Server actions — thin adapters (checkout, newsletter, search)
+  services/             # Business rules: checkout, order fulfilment, customers (unit-tested)
+  server/               # server-only platform: env, Stripe client, auth guards, HTTP + rate-limit helpers
+  pricing.ts            # One effective-price rule for display, cart, chat and checkout
   sanity/queries/       # GROQ queries with TypeGen
   store/                # Zustand stores (cart, chat, recently viewed)
 sanity/
@@ -190,7 +198,7 @@ This codebase is structured as a portfolio project with the hygiene of a small p
 
 **A CI pipeline guards the main branch.** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build` on every push and PR. Concurrency groups cancel superseded runs, and build env vars are stubbed so the production build validates without real secrets.
 
-**Critical paths are unit-tested.** [`tests/unit/`](./tests/unit/) covers the cart store, the cart-stock hook (debouncing + AbortController cancellation), the rate limiter (bucket isolation, window rollover, eviction), the balanced-brace JSON extractor (LLM preamble, escaped quotes, nested braces), and the monitoring abstraction (credential redaction). Vitest is configured with `happy-dom` and `@testing-library/react` for component tests. `pnpm test` exits 0 with 44 assertions passing in ~5 seconds.
+**Critical paths are unit-tested.** [`tests/unit/`](./tests/unit/) covers the money path (cart validation, checkout session building, idempotent order fulfilment, the atomic Sanity order store, and the Stripe webhook adapter), plus the cart store, the cart-stock hook (debouncing and AbortController cancellation), the rate limiter (bucket isolation, window rollover, eviction), the balanced-brace JSON extractor, the monitoring abstraction (credential redaction), and the RAG pipeline. Vitest is configured with `happy-dom` and `@testing-library/react` for component tests; server-side suites opt into the Node environment. `pnpm test` runs 246 tests.
 
 **Security headers are set at the edge.** [`next.config.ts`](./next.config.ts) emits HSTS (`max-age=63072000; preload`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, and a `Permissions-Policy` that restricts camera/microphone/geolocation and scopes `payment` to `self` + Stripe. A `Content-Security-Policy-Report-Only` header is shipped first so Sanity Studio, Clerk, Stripe, and the AI Gateway can be observed in violation reports before flipping to enforcing mode.
 
@@ -231,6 +239,40 @@ A performance and robustness audit was run across the data layer, API routes, an
 **Not shipped in this pass**
 - `ALL_CATEGORIES_QUERY` subquery optimisation was reverted: changing the query string invalidates the generated Sanity type override (the query string is the map key in `sanity.types.ts`). Revisit after running `pnpm typegen`.
 
+## Commerce Service Layer (2026-12-11)
+
+A senior-style review of the checkout and payment path found 16 defects. The two most serious:
+
+- An order could be saved without its stock decrement ever happening.
+- Webhook retries could create duplicate orders.
+
+Most of the defects shared one cause: business logic lived inside route handlers and `"use server"` files, so none of it could be unit-tested. The fix restructures the commerce core into three layers ([ADR-0006](./docs/adr/0006-commerce-service-layer.md)):
+
+- **Adapters** (`app/api/**`, `lib/actions/*`) authenticate, parse, call one service, and respond.
+- **Services** (`lib/services/*`) hold the rules. Their clients are passed in, so tests use plain fakes.
+- **Platform** (`lib/server/*`) holds env getters, the singleton Stripe client, auth guards, a bounded JSON reader, rate limits, and the Sanity order store.
+
+**What changed for the money path**
+- The order and every stock decrement are written in **one Sanity transaction** under a deterministic id (`order-<checkout session id>`). A duplicate or concurrent webhook delivery fails the `create`, the whole transaction rolls back, and it is reported as a duplicate.
+- Sessions that are not `paid` are ignored. Order items come from Stripe line items, not 500-character-capped metadata, so carts of any size work.
+- Sale items were charged full price. Product page, cart, AI assistant and checkout now share `getEffectivePrice`.
+- Orders and the success page store the collected **shipping** address, not the billing address.
+- An internal helper that trusted caller-supplied identity is no longer callable as a server action.
+- Public search and newsletter writes are length-capped and rate-limited per IP. The chat body cap counts streamed bytes. The reindex worker removes deleted products from the vector index.
+
+**How it was verified**
+- Every fix was written test-first, and each new test was seen failing before the fix.
+- `typecheck`, `lint`, `test` and `build` were run after every task and on a clean checkout.
+- Playwright e2e passed against dev and production builds.
+- A live Stripe test-mode payment went through the real webhook into the real dataset:
+  - one order with the correct total and sale price;
+  - stock decremented once;
+  - a resent event reported as a duplicate;
+  - a forced second `create` rejected with `409` and its stock patch rolled back.
+- Test data was cleaned up afterwards.
+
+**Known gaps** (recorded in ADR-0006): two buyers can still pay for the last unit, because stock is checked at checkout, not at payment; admin pages require sign-in but not the admin role (Sanity enforces writes); popular-search entries are rate-limited but not moderated.
+
 ## Rollback
 
 Each major audit is pinned to a git tag so any stage can be restored in a single command.
@@ -241,7 +283,8 @@ Each major audit is pinned to a git tag so any stage can be restored in a single
 | `pre-hardening-v1` | After performance audit, before production hardening |
 | `production-hardening-v1` | After production hardening (in-memory rate limit, Playwright seeded locally, unit tests) |
 | `pre-hardening-v2` | After v1 tag, before Playwright / Lighthouse / Upstash / PostHog |
-| `production-hardening-v2` | After v2 (current) — e2e in CI, Lighthouse budgets, Upstash swap, PostHog scaffold |
+| `production-hardening-v2` | After v2 — e2e in CI, Lighthouse budgets, Upstash swap, PostHog scaffold |
+| `pre-commerce-service-layer` | Before the commerce service layer and checkout/webhook fixes (2026-12-11) |
 
 ```bash
 # Inspect what changed between two tags
@@ -260,4 +303,4 @@ Tags are local until pushed. Use `git push origin --tags` to publish them.
 
 ## License
 
-[MIT](./LICENSE.md)
+This project builds on Sonny Sangha's tutorial code, which is licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (attribution, non-commercial). The repository as a whole is distributed under those terms. See [LICENSE.md](./LICENSE.md).

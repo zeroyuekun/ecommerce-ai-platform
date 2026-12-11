@@ -4,6 +4,38 @@ All notable changes to this project are documented here, in reverse chronologica
 
 ---
 
+## 2026-12-11
+
+### Commerce service layer — checkout and payment fixes
+Branch `refactor/commerce-service-layer`, PR #5. Design spec at `docs/superpowers/specs/2026-12-10-commerce-service-layer-design.md`; plan at `docs/superpowers/plans/2026-12-11-commerce-service-layer.md`; ADR-0006, plus an amendment to ADR-0001. Rollback tag `pre-commerce-service-layer`.
+
+**Fixed**
+- **Order/stock atomicity (high):** order create and stock decrement are now one Sanity transaction. Before, a failed decrement was never retried, because the retry hit the idempotency early return.
+- **Duplicate orders (high):** the idempotency check was check-then-create through the CDN. New orders use the deterministic id `order-<session id>`, so a second `create` fails and rolls back. The `stripePaymentId` lookup is kept, reading past the CDN, for orders created before the change.
+- **Sale items charged full price (high):** the product page carted `salePrice`, but checkout charged `price`. The AI add-to-cart, product-details and search tools quoted list price. All now use `getEffectivePrice` / `isOnSale` (`lib/pricing.ts`).
+- **Unpaid sessions:** the webhook ignores sessions whose `payment_status` is not `paid`, as ADR-0001 already claimed.
+- **Large carts failed:** Stripe caps metadata values at 500 characters, and 14+ UUID product ids exceeded it. Order items now come from Stripe line items.
+- **Billing address stored as shipping address:** orders and the success page use `collected_information.shipping_details`, with `customer_details` only as a fallback.
+- **Public server action trusted caller identity:** `getOrCreateStripeCustomer` moved out of a `"use server"` file into `lib/services/customers.ts`.
+- **Unbounded public writes:** `recordSearch` is capped at 100 characters and 30 writes/min/IP. `subscribeNewsletter` is capped at 254 characters and 5 attempts/min/IP.
+- **Cart validation:** integer quantities ≥ 1 are enforced, duplicate lines are merged before the stock check, negative stock counts as out of stock, and carts are capped at 100 lines.
+- **Reindex worker:** deleted products have their Pinecone chunks removed instead of returning a 404 that QStash retried. Reads go past the CDN.
+- **Smaller fixes:** the chat body cap counts streamed bytes, not `Content-Length`; checkout uses the Clerk primary email; `getMyOrders` no longer logs user ids or returns raw errors to the model; webhook failures go through `captureException`; a missing webhook secret returns 500 (retried) instead of 400 (dropped).
+
+**Changed structure**
+- New `lib/services/` (checkout, orders, customers) and `lib/server/` (env, Stripe singleton, guards, HTTP and rate-limit helpers, Sanity order store). `lib/actions/checkout.ts` and the Stripe webhook route are thin adapters. The order document shape is unchanged.
+- `/simplify` pass: lazy rate limiters behind `withinRateLimit()`, one `shipToOf()` rule, generated Sanity types for `CheckoutProduct` and the order document, narrower exports, and a streaming JSON reader.
+
+**Tests and verification**
+- Tests went from 172 to 246. New suites cover cart validation, checkout, fulfilment, the order store, the webhook adapter, the platform helpers, pricing and the AI tools.
+- A live Stripe test-mode run through the real webhook into the real dataset produced one order and one stock decrement. Resending the event was reported as a duplicate, and a forced second `create` was rejected with 409, with its stock patch rolled back. The test data was removed afterwards.
+- Not verified: the Vercel preview deployment (no access from this environment).
+
+**Docs and licensing**
+- README credits the upstream tutorial (Sonny Sangha). `LICENSE.md` now carries the upstream CC BY-NC 4.0 terms; it replaces the MIT notice, which conflicted with them.
+
+---
+
 ## 2026-04-28
 
 ### RAG Phase 1.6 — 17 of 18 implementation tasks shipped

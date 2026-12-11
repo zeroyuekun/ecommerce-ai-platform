@@ -1,21 +1,20 @@
-MIT License
+# License
 
-Copyright (c) 2026 Neville Zeng
+## Upstream work
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This project is a derivative of **"AI-Powered E-commerce Platform"**, Copyright (c) 2024 Sonny Sangha / PAPAFAM:
+https://github.com/sonnysangha/ecommerce-ai-nextjs-16-sanity-clerk-agentkit-stripe-checkout-vercel-ai-agents
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+That work is licensed under the **Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0)**:
+https://creativecommons.org/licenses/by-nc/4.0/
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+## This repository
+
+Modifications and additions are Copyright (c) 2026 Neville Zeng. They include the Kozy redesign, the RAG shopping assistant, production hardening, the commerce service layer, and the test suites. [CHANGES.md](./CHANGES.md) and [CHANGELOG.md](./CHANGELOG.md) describe them.
+
+Because this repository includes the upstream work, the repository as a whole is distributed under **CC BY-NC 4.0**:
+
+- **Attribution:** credit the upstream author and this repository, link to the license, and indicate changes.
+- **NonCommercial:** no commercial use without permission from the rights holders. For the upstream work, contact contact@papareact.com.
+
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
