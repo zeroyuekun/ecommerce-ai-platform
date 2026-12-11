@@ -6,14 +6,23 @@ import {
 } from "@/lib/sanity/queries/searchQueries";
 import { client, writeClient } from "@/sanity/lib/client";
 
+const MAX_QUERY_LENGTH = 100;
+
 /**
- * Record a search query — creates or increments count
+ * Record a search query — creates or increments count. Unauthenticated, so
+ * input is capped and writes are rate-limited per client IP.
  */
 export async function recordSearch(rawQuery: string) {
-  const query = rawQuery.toLowerCase().trim();
-  if (!query || query.length < 2) return;
+  if (typeof rawQuery !== "string") return;
+  const query = rawQuery.toLowerCase().trim().slice(0, MAX_QUERY_LENGTH);
+  if (query.length < 2) return;
 
   try {
+    // Loaded on demand: getPopularSearches (called on every page mount)
+    // shares this module and should not pay for the rate-limit stack.
+    const { withinRateLimit } = await import("@/lib/server/rate-limits");
+    if (!(await withinRateLimit("search"))) return;
+
     const existing = await client.fetch(SEARCH_QUERY_BY_TEXT_QUERY, {
       searchText: query,
     });

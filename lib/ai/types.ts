@@ -9,6 +9,8 @@ export interface SearchProduct {
   description: string | null;
   price: number | null;
   priceFormatted: string | null;
+  listPrice: number | null;
+  onSale: boolean;
   category: string | null;
   categorySlug: string | null;
   material: string | null;

@@ -15,6 +15,7 @@ import { isRagEnabled } from "@/lib/ai/rag/flags";
 import { chatRateLimiter } from "@/lib/ai/rate-limit";
 import { createShoppingAgent } from "@/lib/ai/shopping-agent";
 import { captureServerEvent } from "@/lib/analytics/server";
+import { readJsonWithLimit } from "@/lib/server/http";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -82,19 +83,14 @@ export async function POST(request: Request) {
   }
   chatRateLimiter.prune();
 
-  const contentLength = request.headers.get("content-length");
-  if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
-    return errorResponse(413, "Request body too large");
+  const body = await readJsonWithLimit(request, MAX_BODY_BYTES);
+  if (!body.ok) {
+    return body.status === 413
+      ? errorResponse(413, "Request body too large")
+      : errorResponse(400, "Invalid JSON body");
   }
 
-  let raw: unknown;
-  try {
-    raw = await request.json();
-  } catch {
-    return errorResponse(400, "Invalid JSON body");
-  }
-
-  const parsed = chatRequestSchema.safeParse(raw);
+  const parsed = chatRequestSchema.safeParse(body.value);
   if (!parsed.success) {
     return errorResponse(400, "Invalid chat payload");
   }

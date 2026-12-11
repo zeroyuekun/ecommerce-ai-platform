@@ -154,4 +154,23 @@ describe("POST /api/chat — Context Manager integration", () => {
     expect(passed.messages.length).toBe(12);
     expect(passed.messages.at(-1)?.content).toBe("m19");
   });
+
+  it("413s a chunked body over the cap even without Content-Length", async () => {
+    const big = JSON.stringify({
+      messages: [{ role: "user", content: "x".repeat(300 * 1024) }],
+    });
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(big));
+        controller.close();
+      },
+    });
+    const res = await POST({
+      headers: new Headers(),
+      body,
+    } as unknown as Request);
+    expect(res.status).toBe(413);
+    expect(mocks.stream).not.toHaveBeenCalled();
+  });
 });

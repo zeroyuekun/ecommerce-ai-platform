@@ -38,3 +38,9 @@ Line items are matched to products by the `productId` we stored in each line's `
 **Alternatives rejected:**
 - *Create order on success-page render* — fails the "no orders without payment" guarantee when the success URL is hit before Stripe settles.
 - *Optimistic create + webhook reconcile* — doubles the state machine and inverts the failure mode: now the problem is cleaning up ghost orders when payment fails.
+
+## Amendment — 2026-12-11
+
+Before this date the implementation did not match two claims above. The order create and the stock decrement were separate writes, and `payment_status` was not checked. Both claims are now true (see [ADR-0006](./0006-commerce-service-layer.md)).
+
+Idempotency no longer relies only on a check-then-create query. New orders use the deterministic id `order-<checkout session id>`, written in the same transaction as the stock decrements. The `stripePaymentId` lookup is kept for orders created before the change. Order items are now built from Stripe line items instead of session metadata, which Stripe caps at 500 characters per value. The order's address now comes from the collected shipping details, not the billing details.

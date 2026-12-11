@@ -13,7 +13,8 @@ export const client = createClient({
   perspective: "published",
 });
 
-// Write client (for mutations - used in webhooks/server actions)
+// Token client, no CDN: mutations, plus reads that must see a write made
+// moments earlier (the order store's idempotency lookups).
 export const writeClient = createClient({
   projectId,
   dataset,
@@ -21,3 +22,7 @@ export const writeClient = createClient({
   useCdn: false,
   token: process.env.SANITY_API_WRITE_TOKEN,
 });
+
+// Read-only, published, and NOT served from the CDN. Use where a read must
+// see a write made seconds earlier: checkout stock checks, reindex jobs.
+export const freshClient = client.withConfig({ useCdn: false });

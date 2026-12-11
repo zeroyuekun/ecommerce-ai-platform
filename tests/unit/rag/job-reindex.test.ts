@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockIndex, mockFetch } = vi.hoisted(() => ({
+const { mockIndex, mockFetch, mockDelete } = vi.hoisted(() => ({
   mockIndex: vi.fn(),
   mockFetch: vi.fn(),
+  mockDelete: vi.fn(),
 }));
 
 vi.mock("@/lib/ai/rag/indexer/index-product", () => ({
   indexProduct: mockIndex,
 }));
-vi.mock("@/sanity/lib/client", () => ({ client: { fetch: mockFetch } }));
+vi.mock("@/lib/ai/rag/store", () => ({ deleteByProductId: mockDelete }));
+vi.mock("@/sanity/lib/client", () => ({ freshClient: { fetch: mockFetch } }));
 vi.mock("@upstash/qstash/nextjs", () => ({
   verifySignatureAppRouter: (handler: unknown) => handler,
 }));
@@ -25,6 +27,7 @@ function makeRequest(body: object) {
 
 describe("POST /api/jobs/reindex-product", () => {
   beforeEach(() => {
+    mockDelete.mockReset().mockResolvedValue(undefined);
     mockIndex
       .mockReset()
       .mockResolvedValue({ productId: "p_001", chunksIndexed: 9 });
@@ -52,10 +55,18 @@ describe("POST /api/jobs/reindex-product", () => {
     expect(mockIndex.mock.calls[0][0].id).toBe("p_001");
   });
 
-  it("returns 404 when the product no longer exists in Sanity", async () => {
+  // Guard kept: a missing product is never indexed. Behaviour changed: the
+  // old 404 made QStash retry and left the deleted product's chunks behind.
+  it("deletes the chunks of a product that no longer exists and acknowledges the job", async () => {
     mockFetch.mockResolvedValueOnce(null);
     const res = await POST(makeRequest({ productId: "missing" }));
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      deleted: true,
+      productId: "missing",
+    });
+    expect(mockDelete).toHaveBeenCalledWith("missing");
     expect(mockIndex).not.toHaveBeenCalled();
   });
 });

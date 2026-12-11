@@ -12,6 +12,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { formatToolResult } from "@/lib/ai/rag/format";
 import { getStockMessage, getStockStatus } from "@/lib/constants/stock";
+import { getEffectivePrice, isOnSale } from "@/lib/pricing";
 import { formatPrice } from "@/lib/utils";
 import { sanityFetch } from "@/sanity/lib/live";
 
@@ -25,7 +26,7 @@ const inputSchema = z.object({
 });
 
 const QUERY = `*[_type == "product" && slug.current == $slug][0]{
-  _id, name, slug, description, price, dimensions, stock, assemblyRequired, featured,
+  _id, name, slug, description, price, salePrice, dimensions, stock, assemblyRequired, featured,
   material, color,
   "category": category->{ title, slug },
   "image": images[0]{ asset->{ url } }
@@ -49,7 +50,13 @@ export const getProductDetailsTool = tool({
     }
 
     const stock = (data as { stock?: number }).stock ?? 0;
-    const price = (data as { price?: number }).price ?? 0;
+    const listPrice = (data as { price?: number }).price ?? 0;
+    const pricing = {
+      price: listPrice,
+      salePrice: (data as { salePrice?: number | null }).salePrice ?? null,
+    };
+    // Quote what checkout charges: the sale price when it is a real discount.
+    const price = getEffectivePrice(pricing);
 
     const payload = {
       found: true as const,
@@ -60,6 +67,8 @@ export const getProductDetailsTool = tool({
         description: (data as { description?: string }).description ?? "",
         price,
         priceFormatted: formatPrice(price),
+        listPrice,
+        onSale: isOnSale(pricing),
         category:
           (data as { category?: { title?: string } | null }).category?.title ??
           null,

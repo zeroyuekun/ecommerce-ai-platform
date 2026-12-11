@@ -50,6 +50,34 @@ describe("getProductDetailsTool", () => {
     ).toBeTruthy();
   });
 
+  it("quotes the sale price that checkout charges, and flags the sale", async () => {
+    mockFetch.mockResolvedValueOnce({
+      data: {
+        _id: "p_002",
+        name: "Asher Rattan Office Chair",
+        description: "Rattan chair.",
+        price: 249.99,
+        salePrice: 179.99,
+        stock: 20,
+      },
+    });
+    const out = (await getProductDetailsTool.execute?.(
+      { productSlug: "asher-rattan-chair" },
+      { messages: [], toolCallId: "t1" } as never,
+    )) as {
+      product: {
+        price: number;
+        listPrice: number;
+        onSale: boolean;
+        priceFormatted: string;
+      };
+    };
+    expect(out.product.price).toBe(179.99);
+    expect(out.product.listPrice).toBe(249.99);
+    expect(out.product.onSale).toBe(true);
+    expect(out.product.priceFormatted).toBe("A$179.99");
+  });
+
   it("returns found:false when slug is missing", async () => {
     mockFetch.mockResolvedValueOnce({ data: null });
     const out = (await getProductDetailsTool.execute?.(
