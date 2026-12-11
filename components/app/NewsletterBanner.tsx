@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { subscribeNewsletter } from "@/lib/actions/newsletter";
 
@@ -42,26 +43,35 @@ export function NewsletterBanner() {
               {message}
             </p>
           ) : (
-            <form
-              onSubmit={handleSubmit}
-              className="flex w-full max-w-md flex-col gap-3 sm:flex-row sm:gap-0"
-            >
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email address"
-                className="h-11 flex-1 border border-zinc-300 bg-white px-4 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900 sm:border-r-0"
-              />
-              <button
-                type="submit"
-                disabled={loading}
-                className="h-11 whitespace-nowrap bg-zinc-900 px-6 text-sm font-medium uppercase tracking-wider text-white border border-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
+            <div className="w-full max-w-md">
+              <form
+                onSubmit={handleSubmit}
+                className="flex w-full flex-col gap-3 sm:flex-row sm:gap-0"
               >
-                {loading ? "Signing up..." : "Claim Offer"}
-              </button>
-            </form>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your email address"
+                  className="h-11 flex-1 border border-zinc-300 bg-white px-4 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900 sm:border-r-0"
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="h-11 whitespace-nowrap bg-zinc-900 px-6 text-sm font-medium uppercase tracking-wider text-white border border-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  {loading ? "Signing up..." : "Claim Offer"}
+                </button>
+              </form>
+              <p className="mt-2 text-center text-xs text-zinc-500 sm:text-left">
+                By signing up you agree to receive marketing emails from Kozy.
+                Unsubscribe at any time.{" "}
+                <Link href="/privacy" className="underline hover:text-zinc-300">
+                  Privacy
+                </Link>
+              </p>
+            </div>
           )}
         </div>
       </div>

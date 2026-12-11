@@ -1,10 +1,18 @@
 "use server";
 
+import { welcomeEmail } from "@/lib/emails/welcome";
+import { sendEmail } from "@/lib/server/email";
+import { getBaseUrl } from "@/lib/server/env";
+import { signEmail } from "@/lib/server/newsletter-token";
 import { withinRateLimit } from "@/lib/server/rate-limits";
-import { client, writeClient } from "@/sanity/lib/client";
+import { subscribe } from "@/lib/services/newsletter";
+import { freshClient, writeClient } from "@/sanity/lib/client";
 
 const MAX_EMAIL_LENGTH = 254; // RFC 5321 path limit
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Stripe promotion code (15% off, first order only). Created in the Stripe
+// dashboard or with the Stripe CLI; override per environment if needed.
+const PROMO_CODE = process.env.NEWSLETTER_PROMO_CODE || "WELCOME15";
 
 export async function subscribeNewsletter(email: string) {
   const trimmed = typeof email === "string" ? email.toLowerCase().trim() : "";
@@ -22,24 +30,48 @@ export async function subscribeNewsletter(email: string) {
       };
     }
 
-    const existing = await client.fetch(
-      `*[_type == "newsletterSignup" && email == $email][0]`,
-      { email: trimmed },
+    const result = await subscribe(
+      {
+        findByEmail: (address) =>
+          freshClient.fetch(
+            `*[_type == "newsletterSignup" && email == $email][0]{ "id": _id, "unsubscribedAt": coalesce(unsubscribedAt, null) }`,
+            { email: address },
+          ),
+        create: async (address) => {
+          await writeClient.create({
+            _type: "newsletterSignup",
+            email: address,
+            signedUpAt: new Date().toISOString(),
+          });
+        },
+        resubscribe: async (id) => {
+          await writeClient
+            .patch(id)
+            .set({ signedUpAt: new Date().toISOString() })
+            .unset(["unsubscribedAt"])
+            .commit();
+        },
+        sendWelcome: (address) => {
+          const shopUrl = getBaseUrl();
+          const unsubscribeUrl = `${shopUrl}/api/newsletter/unsubscribe?email=${encodeURIComponent(address)}&token=${signEmail(address)}`;
+          return sendEmail({
+            to: address,
+            unsubscribeUrl,
+            ...welcomeEmail({ code: PROMO_CODE, shopUrl, unsubscribeUrl }),
+          });
+        },
+      },
+      trimmed,
     );
 
-    if (existing) {
+    if (result.status === "already-subscribed") {
       return { success: false, message: "You're already signed up!" };
     }
-
-    await writeClient.create({
-      _type: "newsletterSignup",
-      email: trimmed,
-      signedUpAt: new Date().toISOString(),
-    });
-
     return {
       success: true,
-      message: "Thanks! Check your inbox for your code.",
+      message: result.emailSent
+        ? "Thanks! Check your inbox for your 15% off code."
+        : `You're in! Use code ${PROMO_CODE} for 15% off your first order.`,
     };
   } catch (error) {
     console.error("Newsletter signup failed:", error);

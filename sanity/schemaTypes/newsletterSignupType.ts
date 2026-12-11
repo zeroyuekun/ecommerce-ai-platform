@@ -17,11 +17,27 @@ export const newsletterSignupType = defineType({
       type: "datetime",
       validation: (rule) => [rule.required()],
     }),
+    defineField({
+      name: "unsubscribedAt",
+      type: "datetime",
+      description:
+        "Set when the subscriber uses the unsubscribe link. Do not email unsubscribed addresses.",
+      readOnly: true,
+    }),
   ],
   preview: {
     select: {
       title: "email",
-      subtitle: "signedUpAt",
+      signedUpAt: "signedUpAt",
+      unsubscribedAt: "unsubscribedAt",
+    },
+    prepare({ title, signedUpAt, unsubscribedAt }) {
+      return {
+        title,
+        subtitle: unsubscribedAt
+          ? `Unsubscribed ${unsubscribedAt}`
+          : `Signed up ${signedUpAt ?? ""}`,
+      };
     },
   },
 });
