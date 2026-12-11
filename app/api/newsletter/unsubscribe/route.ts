@@ -13,10 +13,10 @@ export const runtime = "nodejs";
 
 function page(status: number, title: string, body: string) {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} | Kozy.</title></head>
-<body style="margin:0;font-family:Helvetica,Arial,sans-serif;background:#fafafa;color:#18181b">
+<body style="margin:0;font-family:'DM Sans',Helvetica,Arial,sans-serif;background:#fafafa;color:#18181b">
 <main style="max-width:480px;margin:80px auto;padding:40px 32px;background:#fff;border:1px solid #e4e4e7;text-align:center">
-<p style="margin:0 0 24px;font-size:22px;letter-spacing:0.08em">Kozy.</p>
-<h1 style="margin:0 0 16px;font-size:24px;font-weight:300">${title}</h1>
+<p style="margin:0 0 24px;font-family:'Cormorant Garamond',Georgia,serif;font-size:26px;letter-spacing:0.04em">Kozy.</p>
+<h1 style="margin:0 0 16px;font-family:'Cormorant Garamond',Georgia,serif;font-size:24px;font-weight:300">${title}</h1>
 ${body}
 <p style="margin:32px 0 0"><a href="/" style="color:#71717a;font-size:13px">Back to Kozy.</a></p>
 </main></body></html>`;
