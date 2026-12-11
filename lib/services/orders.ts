@@ -7,7 +7,6 @@ interface FulfilmentItem {
   unitPrice: number;
 }
 
-/** The order document's address, field for field (generated from the schema). */
 type OrderAddress = Required<NonNullable<Order["address"]>>;
 
 export interface NewOrder {

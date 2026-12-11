@@ -9,10 +9,11 @@ interface Priced {
  * what is shown is what is charged.
  */
 export function getEffectivePrice({ price, salePrice }: Priced): number {
-  return isOnSale({ price, salePrice }) ? (salePrice as number) : (price ?? 0);
+  const list = price ?? 0;
+  return salePrice != null && salePrice < list ? salePrice : list;
 }
 
 /** A product is on sale when it has a sale price below its list price. */
-export function isOnSale({ price, salePrice }: Priced): boolean {
-  return salePrice != null && salePrice < (price ?? 0);
+export function isOnSale(product: Priced): boolean {
+  return getEffectivePrice(product) < (product.price ?? 0);
 }

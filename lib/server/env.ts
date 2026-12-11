@@ -14,7 +14,6 @@ export function getStripeWebhookSecret(): string {
   return required("STRIPE_WEBHOOK_SECRET");
 }
 
-/** Signs newsletter unsubscribe links. */
 export function getNewsletterSecret(): string {
   return required("NEWSLETTER_SECRET");
 }
