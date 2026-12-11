@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { LazyVideo } from "@/components/app/LazyVideo";
 import { Button } from "@/components/ui/button";
 
 export function HeroBanner() {
@@ -46,16 +47,12 @@ export function VideoHeroBanner() {
   return (
     <div className="bg-white px-6 sm:px-14 lg:px-24 dark:bg-zinc-950">
       <div className="relative w-full min-h-[550px] sm:min-h-[650px] lg:min-h-[780px] overflow-hidden">
-        <video
-          autoPlay
-          muted
-          loop
-          playsInline
+        <LazyVideo
+          src="/fresh-foundations.mp4"
+          poster="/fresh-foundations-poster.jpg"
           className="absolute inset-0 h-full w-full object-cover"
-          aria-label="Fresh Foundations - Luxury furniture showroom"
-        >
-          <source src="/fresh-foundations.mp4" type="video/mp4" />
-        </video>
+          label="Fresh Foundations - Luxury furniture showroom"
+        />
         <div className="absolute inset-0 bg-black/30" />
 
         <div className="absolute inset-0 flex items-center justify-center">
