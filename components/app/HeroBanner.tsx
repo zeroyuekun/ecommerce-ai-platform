@@ -13,7 +13,8 @@ export function HeroBanner() {
         fill
         className="object-cover"
         sizes="100vw"
-        priority
+        loading="eager"
+        fetchPriority="high"
       />
       <div className="absolute inset-0 bg-black/20" />
 
