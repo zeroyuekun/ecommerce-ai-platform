@@ -37,43 +37,52 @@ export function NewsletterBanner() {
             </p>
           </div>
 
-          {submitted || message ? (
-            <p
-              className={`text-sm font-medium ${submitted ? "text-amber-400" : "text-zinc-300"}`}
-            >
-              {message}
-            </p>
-          ) : (
-            <div className="w-full max-w-md">
+          <div className="w-full max-w-md">
+            {!submitted && (
               <form
                 onSubmit={handleSubmit}
                 className="flex w-full flex-col gap-3 sm:flex-row sm:gap-0"
               >
+                <label htmlFor="newsletter-email" className="sr-only">
+                  Email address
+                </label>
                 <input
+                  id="newsletter-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email address"
-                  className="h-11 flex-1 border border-zinc-300 bg-white px-4 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900 sm:border-r-0"
+                  className="h-11 w-full border border-zinc-300 bg-white px-4 text-base text-zinc-900 sm:flex-1 sm:text-sm placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900 sm:border-r-0"
                 />
                 <button
                   type="submit"
                   disabled={loading}
                   className="h-11 whitespace-nowrap bg-zinc-900 px-6 text-sm font-medium uppercase tracking-wider text-white border border-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
                 >
-                  {loading ? "Signing up..." : "Claim Offer"}
+                  {loading ? "Signing up…" : "Claim Offer"}
                 </button>
               </form>
-              <p className="mt-2 text-center text-xs text-zinc-500 sm:text-left">
+            )}
+            {/* Always rendered so screen readers announce each new message.
+                Errors keep the form visible so the visitor can fix and retry. */}
+            <output
+              className={`block text-sm font-medium ${submitted ? "text-amber-400" : message ? "mt-2 text-zinc-300" : ""}`}
+            >
+              {message}
+            </output>
+            {!submitted && (
+              <p className="mt-2 text-center text-xs text-zinc-400 sm:text-left">
                 By signing up you agree to receive marketing emails from Kozy.
                 Unsubscribe at any time.{" "}
-                <Link href="/privacy" className="underline hover:text-zinc-300">
-                  Privacy
+                <Link href="/privacy" className="underline hover:text-zinc-200">
+                  Privacy policy
                 </Link>
               </p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </section>

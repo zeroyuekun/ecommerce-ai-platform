@@ -19,7 +19,7 @@ function page(status: number, title: string, message: string, extra = "") {
 <body style="margin:0;${SANS};background:#fafafa;color:#18181b">
 <main style="max-width:480px;margin:80px auto;padding:40px 32px;background:#fff;border:1px solid #e4e4e7;text-align:center">
 ${WORDMARK}
-<h1 style="margin:0 0 16px;${SERIF};font-size:24px;font-weight:300">${title}</h1>
+<h1 style="margin:0 0 16px;${SERIF};font-size:24px;font-weight:400">${title}</h1>
 <p style="margin:0;${BODY_TEXT}">${message}</p>
 ${extra}
 <p style="margin:32px 0 0"><a href="/" style="color:#71717a;font-size:13px">Back to Kozy.</a></p>
