@@ -54,7 +54,7 @@ The storefront design is inspired by luxury and modern furniture brands like Van
 - Category tiles with scroll-triggered right-to-left staggered entrance animation
 - Best sellers section with scroll-triggered bottom-to-top staggered entrance animation
 - Scroll animations use IntersectionObserver with 0.6s ease-out transitions and 0.1s stagger between tiles
-- Newsletter signup form
+- Newsletter signup with a 15% welcome code emailed via free Gmail SMTP, signed one-click unsubscribe, and a promo-code box at Stripe checkout
 
 **Header & Navigation**
 - Transparent-to-solid header transition on the homepage with backdrop blur

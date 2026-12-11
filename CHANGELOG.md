@@ -6,6 +6,15 @@ All notable changes to this project are documented here, in reverse chronologica
 
 ## 2026-12-11
 
+### Newsletter offer now delivers
+- The "Get 15% Off" banner emails new subscribers the Stripe promotion code `WELCOME15` (15% off, first order only). Before, the banner promised a code that was never sent and did not exist.
+- The email goes through free Gmail SMTP (Nodemailer). Without `GMAIL_USER` / `GMAIL_APP_PASSWORD` it is logged and the code is shown on screen.
+- Every email has a signed one-click unsubscribe link and List-Unsubscribe headers.
+  - Opening the link only shows a confirm button, so mail scanners can't unsubscribe anyone by prefetching it.
+  - Unsubscribed addresses are kept with `unsubscribedAt` and re-activated if the person signs up again.
+- Checkout now shows Stripe's promotion-code box. A consent line sits under the signup form.
+- New environment variables: `NEWSLETTER_SECRET` (required), `NEWSLETTER_PROMO_CODE`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`. See `.env.example`.
+
 ### Commerce service layer — checkout and payment fixes
 Branch `refactor/commerce-service-layer`, PR #5. Design spec at `docs/superpowers/specs/2026-12-10-commerce-service-layer-design.md`; plan at `docs/superpowers/plans/2026-12-11-commerce-service-layer.md`; ADR-0006, plus an amendment to ADR-0001. Rollback tag `pre-commerce-service-layer`.
 
