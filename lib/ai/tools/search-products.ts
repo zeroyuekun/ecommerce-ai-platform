@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { SearchProduct } from "@/lib/ai/types";
 import { COLOR_VALUES, MATERIAL_VALUES } from "@/lib/constants/filters";
 import { getStockMessage, getStockStatus } from "@/lib/constants/stock";
+import { getEffectivePrice, isOnSale } from "@/lib/pricing";
 import { AI_SEARCH_PRODUCTS_QUERY } from "@/lib/sanity/queries/products";
 import { formatPrice } from "@/lib/utils";
 import { sanityFetch } from "@/sanity/lib/live";
@@ -99,8 +100,15 @@ export const searchProductsTool = tool({
         name: product.name ?? null,
         slug: product.slug ?? null,
         description: product.description ?? null,
-        price: product.price ?? null,
-        priceFormatted: product.price ? formatPrice(product.price) : null,
+        // The price checkout charges; listPrice and onSale let the assistant
+        // say "on sale, was $X".
+        price: product.price == null ? null : getEffectivePrice(product),
+        priceFormatted:
+          product.price == null
+            ? null
+            : formatPrice(getEffectivePrice(product)),
+        listPrice: product.price ?? null,
+        onSale: isOnSale(product),
         category: product.category?.title ?? null,
         categorySlug: product.category?.slug ?? null,
         material: product.material ?? null,

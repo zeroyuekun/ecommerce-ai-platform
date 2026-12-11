@@ -330,6 +330,7 @@ export const AI_SEARCH_PRODUCTS_QUERY = defineQuery(`*[
   "slug": slug.current,
   description,
   price,
+  salePrice,
   "image": images[0]{
     asset->{
       _id,
