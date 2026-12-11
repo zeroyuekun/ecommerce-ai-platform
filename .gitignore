@@ -55,3 +55,6 @@ schema.json
 
 # Claude Code machine-local state (scheduler lock, etc.)
 .claude/scheduled_tasks.lock
+
+# Local design-check plugin cache (impeccable)
+.impeccable/

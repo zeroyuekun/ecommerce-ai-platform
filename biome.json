@@ -16,7 +16,6 @@
       "!build",
       "!playwright-report",
       "!test-results",
-      "!.impeccable",
       "!tests/load"
     ]
   },

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { subscribeNewsletter } from "@/lib/actions/newsletter";
+import { NEWSLETTER_OFFER } from "@/lib/newsletter-offer";
 
 export function NewsletterBanner() {
   const [email, setEmail] = useState("");
@@ -29,7 +30,7 @@ export function NewsletterBanner() {
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
           <div className="text-center sm:text-left sm:shrink-0">
             <h2 className="text-lg font-medium tracking-tight text-white sm:text-xl">
-              Get 15% Off Your First Order
+              Get {NEWSLETTER_OFFER.percentOff}% Off Your First Order
             </h2>
             <p className="mt-1 text-sm text-zinc-400">
               Join our newsletter for early access and exclusive deals.

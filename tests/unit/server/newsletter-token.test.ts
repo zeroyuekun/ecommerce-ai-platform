@@ -1,6 +1,13 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { signEmail, verifyEmailToken } from "@/lib/server/newsletter-token";
+import {
+  unsubscribeUrl,
+  verifyEmailToken,
+} from "@/lib/server/newsletter-token";
+
+function tokenOf(link: string) {
+  return new URL(link).searchParams.get("token") ?? "";
+}
 
 beforeEach(() => {
   vi.stubEnv("NEWSLETTER_SECRET", "test-secret-0123456789");
@@ -9,13 +16,17 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("newsletter unsubscribe token", () => {
-  it("verifies a token signed for the same email", () => {
-    expect(verifyEmailToken("a@b.test", signEmail("a@b.test"))).toBe(true);
+describe("newsletter unsubscribe link", () => {
+  it("builds a link whose token verifies for the same email", () => {
+    const link = unsubscribeUrl("https://shop.test", "a@b.test");
+    expect(link).toMatch(
+      /^https:\/\/shop\.test\/api\/newsletter\/unsubscribe\?email=a%40b\.test&token=/,
+    );
+    expect(verifyEmailToken("a@b.test", tokenOf(link))).toBe(true);
   });
 
-  it("rejects a token for a different email or a tampered token", () => {
-    const token = signEmail("a@b.test");
+  it("rejects the token for a different email or a tampered token", () => {
+    const token = tokenOf(unsubscribeUrl("https://shop.test", "a@b.test"));
     expect(verifyEmailToken("c@d.test", token)).toBe(false);
     expect(verifyEmailToken("a@b.test", `${token.slice(0, -1)}x`)).toBe(false);
     expect(verifyEmailToken("a@b.test", "")).toBe(false);
@@ -23,7 +34,7 @@ describe("newsletter unsubscribe token", () => {
 
   it("refuses to sign without a secret", () => {
     vi.stubEnv("NEWSLETTER_SECRET", "");
-    expect(() => signEmail("a@b.test")).toThrow(
+    expect(() => unsubscribeUrl("https://shop.test", "a@b.test")).toThrow(
       "NEWSLETTER_SECRET is not defined",
     );
   });

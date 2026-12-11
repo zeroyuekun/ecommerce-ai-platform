@@ -1,7 +1,8 @@
 import "server-only";
 import nodemailer from "nodemailer";
+import { getGmailCredentials } from "./env";
 
-export interface OutgoingEmail {
+interface OutgoingEmail {
   to: string;
   subject: string;
   text: string;
@@ -10,32 +11,33 @@ export interface OutgoingEmail {
   unsubscribeUrl?: string;
 }
 
-export type SendResult =
-  | { delivered: true; mode: "gmail" }
-  | { delivered: false; mode: "console" };
-
 /**
- * Sends through Gmail SMTP (free, App Password) when GMAIL_USER and
- * GMAIL_APP_PASSWORD are set. Otherwise prints the email to the server log,
- * so local dev and CI work without credentials.
+ * Sends through Gmail SMTP when GMAIL_USER and GMAIL_APP_PASSWORD are set.
+ * Otherwise prints the email to the server log, so local dev and CI work
+ * without credentials. `delivered: false` lets callers show a fallback.
  */
-export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
-
-  if (!user || !pass) {
+export async function sendEmail(
+  email: OutgoingEmail,
+): Promise<{ delivered: boolean }> {
+  const gmail = getGmailCredentials();
+  if (!gmail) {
     console.log(
       `[email:console] to=${email.to} subject="${email.subject}"\n${email.text}`,
     );
-    return { delivered: false, mode: "console" };
+    return { delivered: false };
   }
 
   const transport = nodemailer.createTransport({
     service: "gmail",
-    auth: { user, pass },
+    auth: gmail,
+    // The visitor waits on this send; fail fast (and fall back to showing the
+    // code) instead of Nodemailer's multi-minute defaults.
+    connectionTimeout: 5_000,
+    greetingTimeout: 5_000,
+    socketTimeout: 10_000,
   });
   await transport.sendMail({
-    from: `"Kozy." <${user}>`,
+    from: `"Kozy." <${gmail.user}>`,
     to: email.to,
     subject: email.subject,
     text: email.text,
@@ -47,5 +49,5 @@ export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
       headers: { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     }),
   });
-  return { delivered: true, mode: "gmail" };
+  return { delivered: true };
 }

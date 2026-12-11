@@ -2,9 +2,18 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   type NewsletterDeps,
+  normalizeEmail,
   type Subscriber,
   subscribe,
 } from "@/lib/services/newsletter";
+
+describe("normalizeEmail", () => {
+  it("lowercases and trims, and turns non-strings into an empty string", () => {
+    expect(normalizeEmail("  A@B.Test ")).toBe("a@b.test");
+    expect(normalizeEmail(42)).toBe("");
+    expect(normalizeEmail(null)).toBe("");
+  });
+});
 
 function deps(existing: Subscriber | null, over: Partial<NewsletterDeps> = {}) {
   return {

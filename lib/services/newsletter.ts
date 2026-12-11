@@ -1,18 +1,28 @@
+import { captureException } from "@/lib/monitoring";
+
 export interface Subscriber {
   id: string;
   unsubscribedAt: string | null;
 }
 
-export interface NewsletterDeps {
+export interface NewsletterStore {
   findByEmail(email: string): Promise<Subscriber | null>;
   create(email: string): Promise<void>;
   resubscribe(id: string): Promise<void>;
+}
+
+export interface NewsletterDeps extends NewsletterStore {
   sendWelcome(email: string): Promise<{ delivered: boolean }>;
 }
 
 type SubscribeResult =
   | { status: "subscribed"; emailSent: boolean }
   | { status: "already-subscribed" };
+
+/** The one place an email address is canonicalised (signup, token, unsubscribe). */
+export function normalizeEmail(raw: unknown): string {
+  return typeof raw === "string" ? raw.toLowerCase().trim() : "";
+}
 
 /**
  * Adds (or re-activates) a subscriber and sends the welcome offer. The signup
@@ -34,7 +44,7 @@ export async function subscribe(
     const { delivered } = await deps.sendWelcome(email);
     return { status: "subscribed", emailSent: delivered };
   } catch (error) {
-    console.error("Welcome email failed:", error);
+    captureException(error, { tags: { context: "newsletter.welcome" } });
     return { status: "subscribed", emailSent: false };
   }
 }

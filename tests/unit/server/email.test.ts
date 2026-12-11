@@ -35,10 +35,7 @@ describe("sendEmail", () => {
     vi.stubEnv("GMAIL_USER", "");
     vi.stubEnv("GMAIL_APP_PASSWORD", "");
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    expect(await sendEmail(message)).toEqual({
-      delivered: false,
-      mode: "console",
-    });
+    expect(await sendEmail(message)).toEqual({ delivered: false });
     expect(mocks.createTransport).not.toHaveBeenCalled();
     expect(log.mock.calls.flat().join(" ")).toContain("Welcome");
   });
@@ -46,13 +43,13 @@ describe("sendEmail", () => {
   it("sends through Gmail with a List-Unsubscribe header when configured", async () => {
     vi.stubEnv("GMAIL_USER", "shop@gmail.com");
     vi.stubEnv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop");
-    expect(await sendEmail(message)).toEqual({
-      delivered: true,
-      mode: "gmail",
-    });
+    expect(await sendEmail(message)).toEqual({ delivered: true });
     expect(mocks.createTransport).toHaveBeenCalledWith({
       service: "gmail",
       auth: { user: "shop@gmail.com", pass: "abcd efgh ijkl mnop" },
+      connectionTimeout: 5_000,
+      greetingTimeout: 5_000,
+      socketTimeout: 10_000,
     });
     const sent = mocks.sendMail.mock.calls[0][0];
     expect(sent).toMatchObject({

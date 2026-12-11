@@ -202,7 +202,7 @@ export async function createCheckoutSession(
     line_items: buildLineItems(validation.items),
     customer: stripeCustomerId,
     shipping_address_collection: { allowed_countries: SHIPPING_COUNTRIES },
-    // Shows Stripe's promo-code box (e.g. the newsletter's WELCOME15).
+    // Shows Stripe's promotion-code box at checkout.
     allow_promotion_codes: true,
     // Items are NOT duplicated here: metadata values are capped at 500 chars.
     metadata: {

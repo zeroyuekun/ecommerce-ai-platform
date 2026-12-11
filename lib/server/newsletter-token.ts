@@ -1,24 +1,21 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { constantTimeEqual } from "./crypto";
+import { getNewsletterSecret } from "./env";
 
-function secret(): string {
-  const value = process.env.NEWSLETTER_SECRET;
-  if (!value) throw new Error("NEWSLETTER_SECRET is not defined");
-  return value;
-}
-
-/** Token that proves an unsubscribe link was issued for this email. */
-export function signEmail(email: string): string {
-  return createHmac("sha256", secret())
-    .update(email.toLowerCase())
+/** Emails are normalised (see normalizeEmail) before they reach this module. */
+function signEmail(email: string): string {
+  return createHmac("sha256", getNewsletterSecret())
+    .update(email)
     .digest("base64url");
 }
 
+/** Signed link that unsubscribes this email; verified by the unsubscribe route. */
+export function unsubscribeUrl(baseUrl: string, email: string): string {
+  const params = new URLSearchParams({ email, token: signEmail(email) });
+  return `${baseUrl}/api/newsletter/unsubscribe?${params}`;
+}
+
 export function verifyEmailToken(email: string, token: string): boolean {
-  if (!token) return false;
-  const expected = Buffer.from(signEmail(email));
-  const provided = Buffer.from(token);
-  return (
-    expected.length === provided.length && timingSafeEqual(expected, provided)
-  );
+  return Boolean(token) && constantTimeEqual(signEmail(email), token);
 }
