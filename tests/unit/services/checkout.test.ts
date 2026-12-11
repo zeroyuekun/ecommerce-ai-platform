@@ -128,6 +128,7 @@ describe("createCheckoutSession", () => {
       "https://shop.test/checkout/success?session_id={CHECKOUT_SESSION_ID}",
     );
     expect(params.cancel_url).toBe("https://shop.test/checkout");
+    expect(params.allow_promotion_codes).toBe(true);
     expect(params.shipping_address_collection?.allowed_countries).toHaveLength(
       51,
     );

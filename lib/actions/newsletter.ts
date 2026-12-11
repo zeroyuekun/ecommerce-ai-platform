@@ -1,16 +1,23 @@
 "use server";
 
+import { welcomeEmail } from "@/lib/emails/welcome";
+import { NEWSLETTER_OFFER } from "@/lib/newsletter-offer";
+import { sendEmail } from "@/lib/server/email";
+import { getBaseUrl } from "@/lib/server/env";
+import { unsubscribeUrl } from "@/lib/server/newsletter-token";
 import { withinRateLimit } from "@/lib/server/rate-limits";
-import { client, writeClient } from "@/sanity/lib/client";
+import { createSanityNewsletterStore } from "@/lib/server/sanity-newsletter-store";
+import { normalizeEmail, subscribe } from "@/lib/services/newsletter";
+import { writeClient } from "@/sanity/lib/client";
 
 const MAX_EMAIL_LENGTH = 254; // RFC 5321 path limit
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function subscribeNewsletter(email: string) {
-  const trimmed = typeof email === "string" ? email.toLowerCase().trim() : "";
-  if (!trimmed) return { success: false, message: "Email is required." };
+export async function subscribeNewsletter(rawEmail: string) {
+  const email = normalizeEmail(rawEmail);
+  if (!email) return { success: false, message: "Email is required." };
 
-  if (trimmed.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(trimmed)) {
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) {
     return { success: false, message: "Please enter a valid email address." };
   }
 
@@ -22,24 +29,31 @@ export async function subscribeNewsletter(email: string) {
       };
     }
 
-    const existing = await client.fetch(
-      `*[_type == "newsletterSignup" && email == $email][0]`,
-      { email: trimmed },
+    const result = await subscribe(
+      {
+        ...createSanityNewsletterStore(writeClient),
+        sendWelcome: (address) => {
+          const shopUrl = getBaseUrl();
+          const link = unsubscribeUrl(shopUrl, address);
+          return sendEmail({
+            to: address,
+            unsubscribeUrl: link,
+            ...welcomeEmail({ shopUrl, unsubscribeUrl: link }),
+          });
+        },
+      },
+      email,
     );
 
-    if (existing) {
+    if (result.status === "already-subscribed") {
       return { success: false, message: "You're already signed up!" };
     }
-
-    await writeClient.create({
-      _type: "newsletterSignup",
-      email: trimmed,
-      signedUpAt: new Date().toISOString(),
-    });
-
+    const { code, percentOff } = NEWSLETTER_OFFER;
     return {
       success: true,
-      message: "Thanks! Check your inbox for your code.",
+      message: result.emailSent
+        ? `Thanks! Check your inbox for your ${percentOff}% off code.`
+        : `You're in! Use code ${code} for ${percentOff}% off your first order.`,
     };
   } catch (error) {
     console.error("Newsletter signup failed:", error);

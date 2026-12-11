@@ -6,10 +6,15 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   commit: vi.fn(),
   withinRateLimit: vi.fn(),
+  sendEmail: vi.fn(),
+  storeFind: vi.fn(),
+  storeCreate: vi.fn(),
+  storeResubscribe: vi.fn(),
 }));
 
 vi.mock("@/sanity/lib/client", () => ({
   client: { fetch: mocks.fetch },
+  freshClient: { fetch: mocks.fetch },
   writeClient: {
     create: mocks.create,
     patch: () => ({ inc: () => ({ commit: mocks.commit }) }),
@@ -18,6 +23,19 @@ vi.mock("@/sanity/lib/client", () => ({
 vi.mock("@/lib/server/rate-limits", () => ({
   withinRateLimit: mocks.withinRateLimit,
 }));
+vi.mock("@/lib/server/email", () => ({ sendEmail: mocks.sendEmail }));
+vi.mock("@/lib/server/newsletter-token", () => ({
+  unsubscribeUrl: (base: string, email: string) =>
+    `${base}/api/newsletter/unsubscribe?email=${encodeURIComponent(email)}&token=tok`,
+}));
+vi.mock("@/lib/server/sanity-newsletter-store", () => ({
+  createSanityNewsletterStore: () => ({
+    findByEmail: mocks.storeFind,
+    create: mocks.storeCreate,
+    resubscribe: mocks.storeResubscribe,
+  }),
+}));
+vi.mock("@/lib/server/env", () => ({ getBaseUrl: () => "https://shop.test" }));
 
 import { subscribeNewsletter } from "@/lib/actions/newsletter";
 import { recordSearch } from "@/lib/actions/search";
@@ -27,6 +45,8 @@ beforeEach(() => {
   mocks.withinRateLimit.mockResolvedValue(true);
   mocks.fetch.mockResolvedValue(null);
   mocks.create.mockResolvedValue({});
+  mocks.sendEmail.mockResolvedValue({ delivered: true });
+  mocks.storeFind.mockResolvedValue(null);
 });
 
 describe("recordSearch", () => {
@@ -61,7 +81,7 @@ describe("subscribeNewsletter", () => {
       success: false,
       message: "Please enter a valid email address.",
     });
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.storeFind).not.toHaveBeenCalled();
   });
 
   it("returns a friendly message when rate limited", async () => {
@@ -70,13 +90,33 @@ describe("subscribeNewsletter", () => {
       success: false,
       message: "Too many attempts. Please try again in a minute.",
     });
-    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.storeCreate).not.toHaveBeenCalled();
   });
 
-  it("still signs up a valid new email", async () => {
+  it("still signs up a valid new email, normalised", async () => {
     expect((await subscribeNewsletter("A@B.co ")).success).toBe(true);
-    expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "a@b.co" }),
+    expect(mocks.storeCreate).toHaveBeenCalledWith("a@b.co");
+  });
+
+  it("emails the 15% code with a signed unsubscribe link", async () => {
+    expect(await subscribeNewsletter("a@b.co")).toEqual({
+      success: true,
+      message: "Thanks! Check your inbox for your 15% off code.",
+    });
+    const email = mocks.sendEmail.mock.calls[0][0];
+    expect(email.to).toBe("a@b.co");
+    expect(email.text).toContain("WELCOME15");
+    expect(email.unsubscribeUrl).toBe(
+      "https://shop.test/api/newsletter/unsubscribe?email=a%40b.co&token=tok",
     );
+    expect(email.text).toContain(email.unsubscribeUrl);
+  });
+
+  it("shows the code on screen when the email could not be delivered", async () => {
+    mocks.sendEmail.mockResolvedValue({ delivered: false });
+    expect(await subscribeNewsletter("a@b.co")).toEqual({
+      success: true,
+      message: "You're in! Use code WELCOME15 for 15% off your first order.",
+    });
   });
 });
