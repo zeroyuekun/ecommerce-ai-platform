@@ -1,14 +1,12 @@
 "use client";
 
-import posthog from "posthog-js";
-import { PostHogProvider as PHProvider } from "posthog-js/react";
 import { useEffect } from "react";
 
 /**
- * Client-side PostHog wiring. No-ops entirely when
- * `NEXT_PUBLIC_POSTHOG_KEY` is not set, so deployments without analytics
- * configured incur zero bundle-size cost beyond the `posthog-js` import
- * (which Next.js tree-shakes aggressively).
+ * Client-side PostHog wiring. `posthog-js` (~60 KB) is imported on demand and
+ * only when `NEXT_PUBLIC_POSTHOG_KEY` is set, so deployments without analytics
+ * download none of it. Nothing in the app uses PostHog's React hooks, so no
+ * context provider is needed; captures go through the global client.
  *
  * Reads `NEXT_PUBLIC_POSTHOG_HOST` when pointing at a self-hosted
  * instance; defaults to the US cloud otherwise.
@@ -20,26 +18,28 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!key) return;
-    if (typeof window === "undefined") return;
-    if (posthog.__loaded) return;
-
-    posthog.init(key, {
-      api_host: host,
-      capture_pageview: "history_change",
-      capture_pageleave: true,
-      // Disable in dev unless explicitly opted-in via NEXT_PUBLIC_POSTHOG_DEBUG.
-      loaded: (ph) => {
-        if (
-          process.env.NODE_ENV === "development" &&
-          !process.env.NEXT_PUBLIC_POSTHOG_DEBUG
-        ) {
-          ph.opt_out_capturing();
-        }
-      },
+    let cancelled = false;
+    import("posthog-js").then(({ default: posthog }) => {
+      if (cancelled || posthog.__loaded) return;
+      posthog.init(key, {
+        api_host: host,
+        capture_pageview: "history_change",
+        capture_pageleave: true,
+        // Disable in dev unless explicitly opted-in via NEXT_PUBLIC_POSTHOG_DEBUG.
+        loaded: (ph) => {
+          if (
+            process.env.NODE_ENV === "development" &&
+            !process.env.NEXT_PUBLIC_POSTHOG_DEBUG
+          ) {
+            ph.opt_out_capturing();
+          }
+        },
+      });
     });
+    return () => {
+      cancelled = true;
+    };
   }, [key, host]);
 
-  if (!key) return <>{children}</>;
-
-  return <PHProvider client={posthog}>{children}</PHProvider>;
+  return <>{children}</>;
 }
