@@ -2,7 +2,7 @@
 
 import { PRODUCTS_BY_IDS_QUERY } from "@/lib/sanity/queries/products";
 import { getBaseUrl } from "@/lib/server/env";
-import { requireUser } from "@/lib/server/guards";
+import { requireUser, requireUserId } from "@/lib/server/guards";
 import { getStripe } from "@/lib/server/stripe";
 import {
   type CartItemInput,
@@ -10,6 +10,7 @@ import {
   createCheckoutSession as runCheckout,
 } from "@/lib/services/checkout";
 import { getOrCreateStripeCustomer } from "@/lib/services/customers";
+import { shipToOf } from "@/lib/services/orders";
 import { freshClient, writeClient } from "@/sanity/lib/client";
 
 /** Creates a Stripe Checkout Session for the signed-in user's cart. */
@@ -59,29 +60,27 @@ export async function createCheckoutSession(
 /** Retrieves a checkout session for the success page; only its owner may read it. */
 export async function getCheckoutSession(sessionId: string) {
   try {
-    const current = await requireUser();
-    if (!current) return { success: false, error: "Not authenticated" };
+    const userId = await requireUserId();
+    if (!userId) return { success: false, error: "Not authenticated" };
 
     const session = await getStripe().checkout.sessions.retrieve(sessionId, {
       expand: ["line_items", "customer_details"],
     });
 
-    if (session.metadata?.clerkUserId !== current.userId) {
+    if (session.metadata?.clerkUserId !== userId) {
       return { success: false, error: "Session not found" };
     }
 
-    // With shipping_address_collection, the ship-to address lives on
-    // collected_information; customer_details holds the billing details.
-    const shipping = session.collected_information?.shipping_details;
+    const shipTo = shipToOf(session);
     return {
       success: true,
       session: {
         id: session.id,
         customerEmail: session.customer_details?.email,
-        customerName: shipping?.name ?? session.customer_details?.name,
+        customerName: shipTo.name,
         amountTotal: session.amount_total,
         paymentStatus: session.payment_status,
-        shippingAddress: shipping?.address ?? session.customer_details?.address,
+        shippingAddress: shipTo.address,
         lineItems: session.line_items?.data.map((item) => ({
           name: item.description,
           quantity: item.quantity,

@@ -1,5 +1,7 @@
 import type Stripe from "stripe";
+import { isOutOfStock } from "@/lib/constants/stock";
 import { getEffectivePrice } from "@/lib/pricing";
+import type { PRODUCTS_BY_IDS_QUERYResult } from "@/sanity.types";
 
 /** Stripe Checkout accepts at most 100 line items per session. */
 export const MAX_CART_LINES = 100;
@@ -12,21 +14,18 @@ export interface CartItemInput {
   image?: string;
 }
 
-export interface CheckoutProduct {
-  _id: string;
-  name: string | null;
-  price: number | null;
-  salePrice: number | null;
-  stock: number | null;
-  image: { asset: { url: string | null } | null } | null;
-}
+/** The fields checkout reads, taken from the query's generated type so they cannot drift. */
+export type CheckoutProduct = Pick<
+  PRODUCTS_BY_IDS_QUERYResult[number],
+  "_id" | "name" | "price" | "salePrice" | "stock" | "image"
+>;
 
-export interface ValidatedItem {
+interface ValidatedItem {
   product: CheckoutProduct;
   quantity: number;
 }
 
-export type CartValidation =
+type CartValidation =
   | { ok: true; items: ValidatedItem[] }
   | { ok: false; error: string };
 
@@ -110,22 +109,11 @@ const SHIPPING_COUNTRIES: AllowedCountries = [
   "CO",
 ];
 
-/** Cheap checks that need no product data; run before any fetch. */
-export function cartShapeError(items: unknown): string | null {
-  if (!Array.isArray(items) || items.length === 0) return "Your cart is empty";
-  if (items.length > MAX_CART_LINES) {
-    return `Your cart can hold at most ${MAX_CART_LINES} different products`;
-  }
-  return null;
-}
-
+/** Checks quantities and stock for a non-empty cart of at most MAX_CART_LINES lines. */
 export function validateCart(
   items: CartItemInput[],
   products: CheckoutProduct[],
 ): CartValidation {
-  const shapeError = cartShapeError(items);
-  if (shapeError) return { ok: false, error: shapeError };
-
   // Merge duplicate lines so the stock check sees the real total per product.
   const merged = new Map<string, { name: string; quantity: number }>();
   for (const item of items) {
@@ -148,7 +136,7 @@ export function validateCart(
       continue;
     }
     const stock = product.stock ?? 0;
-    if (stock <= 0) {
+    if (isOutOfStock(stock)) {
       errors.push(`"${product.name}" is out of stock`);
       continue;
     }
@@ -185,8 +173,16 @@ export async function createCheckoutSession(
   shopper: { userId: string; email: string; name: string },
   items: CartItemInput[],
 ): Promise<CheckoutResult> {
-  const shapeError = cartShapeError(items);
-  if (shapeError) return { success: false, error: shapeError };
+  // Cheap checks first, so an oversized cart never reaches the product fetch.
+  if (!Array.isArray(items) || items.length === 0) {
+    return { success: false, error: "Your cart is empty" };
+  }
+  if (items.length > MAX_CART_LINES) {
+    return {
+      success: false,
+      error: `Your cart can hold at most ${MAX_CART_LINES} different products`,
+    };
+  }
 
   const ids = [...new Set(items.map((item) => item.productId))];
   const validation = validateCart(items, await deps.fetchProducts(ids));

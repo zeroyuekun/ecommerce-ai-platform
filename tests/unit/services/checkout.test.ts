@@ -26,23 +26,6 @@ const line = (productId: string, quantity: number) => ({
 });
 
 describe("validateCart", () => {
-  it("rejects an empty cart", () => {
-    expect(validateCart([], [])).toEqual({
-      ok: false,
-      error: "Your cart is empty",
-    });
-  });
-
-  it("rejects more than MAX_CART_LINES lines", () => {
-    const items = Array.from({ length: MAX_CART_LINES + 1 }, (_, i) =>
-      line(`p${i}`, 1),
-    );
-    expect(validateCart(items, [])).toEqual({
-      ok: false,
-      error: `Your cart can hold at most ${MAX_CART_LINES} different products`,
-    });
-  });
-
   it.each([0, -1, 1.5, Number.NaN])("rejects quantity %s", (quantity) => {
     expect(validateCart([line("p1", quantity)], [product()])).toEqual({
       ok: false,
@@ -162,13 +145,24 @@ describe("createCheckoutSession", () => {
     expect(d.createSession).not.toHaveBeenCalled();
   });
 
+  it("rejects an empty cart before fetching products", async () => {
+    const d = deps();
+    expect(await createCheckoutSession(d, shopper, [])).toEqual({
+      success: false,
+      error: "Your cart is empty",
+    });
+    expect(d.fetchProducts).not.toHaveBeenCalled();
+  });
+
   it("rejects an oversized cart before fetching products", async () => {
     const d = deps();
     const items = Array.from({ length: MAX_CART_LINES + 1 }, (_, i) =>
       line(`p${i}`, 1),
     );
-    const result = await createCheckoutSession(d, shopper, items);
-    expect(result.success).toBe(false);
+    expect(await createCheckoutSession(d, shopper, items)).toEqual({
+      success: false,
+      error: `Your cart can hold at most ${MAX_CART_LINES} different products`,
+    });
     expect(d.fetchProducts).not.toHaveBeenCalled();
   });
 

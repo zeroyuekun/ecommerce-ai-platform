@@ -2,7 +2,7 @@ import type { SanityClient } from "@sanity/client";
 import type Stripe from "stripe";
 import { CUSTOMER_BY_EMAIL_QUERY } from "@/lib/sanity/queries/customers";
 
-export interface CustomerDeps {
+interface CustomerDeps {
   stripe: Stripe;
   read: SanityClient;
   write: SanityClient;

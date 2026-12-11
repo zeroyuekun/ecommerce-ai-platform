@@ -1,13 +1,18 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireUserMock, retrieveMock, runCheckoutMock } = vi.hoisted(() => ({
-  requireUserMock: vi.fn(),
-  retrieveMock: vi.fn(),
-  runCheckoutMock: vi.fn(),
-}));
+const { requireUserMock, requireUserIdMock, retrieveMock, runCheckoutMock } =
+  vi.hoisted(() => ({
+    requireUserMock: vi.fn(),
+    requireUserIdMock: vi.fn(),
+    retrieveMock: vi.fn(),
+    runCheckoutMock: vi.fn(),
+  }));
 
-vi.mock("@/lib/server/guards", () => ({ requireUser: requireUserMock }));
+vi.mock("@/lib/server/guards", () => ({
+  requireUser: requireUserMock,
+  requireUserId: requireUserIdMock,
+}));
 vi.mock("@/lib/server/env", () => ({ getBaseUrl: () => "https://shop.test" }));
 vi.mock("@/lib/server/stripe", () => ({
   getStripe: () => ({
@@ -43,6 +48,7 @@ const user = {
 
 beforeEach(() => {
   requireUserMock.mockReset();
+  requireUserIdMock.mockReset();
   retrieveMock.mockReset();
   runCheckoutMock.mockReset().mockResolvedValue({ success: true, url: "u" });
 });
@@ -79,7 +85,7 @@ describe("createCheckoutSession action", () => {
 
 describe("getCheckoutSession action", () => {
   it("returns the shipping address, not the billing address", async () => {
-    requireUserMock.mockResolvedValue({ userId: "user_1", user });
+    requireUserIdMock.mockResolvedValue("user_1");
     retrieveMock.mockResolvedValue({
       id: "cs_1",
       metadata: { clerkUserId: "user_1" },
@@ -108,7 +114,7 @@ describe("getCheckoutSession action", () => {
   });
 
   it("hides sessions that belong to another user", async () => {
-    requireUserMock.mockResolvedValue({ userId: "user_2", user });
+    requireUserIdMock.mockResolvedValue("user_2");
     retrieveMock.mockResolvedValue({
       id: "cs_1",
       metadata: { clerkUserId: "user_1" },

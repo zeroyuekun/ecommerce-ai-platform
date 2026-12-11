@@ -83,8 +83,6 @@ export async function POST(request: Request) {
   }
   chatRateLimiter.prune();
 
-  // Counts the bytes actually received, so a chunked body without
-  // Content-Length cannot bypass the cap.
   const body = await readJsonWithLimit(request, MAX_BODY_BYTES);
   if (!body.ok) {
     return body.status === 413

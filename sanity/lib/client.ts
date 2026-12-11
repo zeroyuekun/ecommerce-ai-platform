@@ -13,7 +13,8 @@ export const client = createClient({
   perspective: "published",
 });
 
-// Write client (for mutations - used in webhooks/server actions)
+// Token client, no CDN: mutations, plus reads that must see a write made
+// moments earlier (the order store's idempotency lookups).
 export const writeClient = createClient({
   projectId,
   dataset,

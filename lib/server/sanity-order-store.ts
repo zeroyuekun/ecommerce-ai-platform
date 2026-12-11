@@ -2,8 +2,10 @@ import "server-only";
 import type { SanityClient } from "@sanity/client";
 import { ORDER_BY_STRIPE_PAYMENT_ID_QUERY } from "@/lib/sanity/queries/orders";
 import type { NewOrder, OrderStore } from "@/lib/services/orders";
+import type { Order } from "@/sanity.types";
 
-export function toOrderDocument(order: NewOrder) {
+/** Checked against the generated schema type, so a field typo fails typecheck. */
+function toOrderDocument(order: NewOrder) {
   return {
     _id: order._id,
     _type: "order" as const,
@@ -24,7 +26,7 @@ export function toOrderDocument(order: NewOrder) {
     stripePaymentId: order.stripePaymentId,
     address: order.address,
     createdAt: order.createdAt,
-  };
+  } satisfies Omit<Order, "_createdAt" | "_updatedAt" | "_rev">;
 }
 
 /**
@@ -34,10 +36,9 @@ export function toOrderDocument(order: NewOrder) {
 export function createSanityOrderStore(write: SanityClient): OrderStore {
   return {
     async findOrderIdByPaymentId(stripePaymentId) {
-      const existing = await write.fetch<{ _id: string } | null>(
-        ORDER_BY_STRIPE_PAYMENT_ID_QUERY,
-        { stripePaymentId },
-      );
+      const existing = await write.fetch(ORDER_BY_STRIPE_PAYMENT_ID_QUERY, {
+        stripePaymentId,
+      });
       return existing?._id ?? null;
     },
 

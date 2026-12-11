@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
+import { captureException } from "@/lib/monitoring";
 import { getStripeWebhookSecret } from "@/lib/server/env";
 import { createSanityOrderStore } from "@/lib/server/sanity-order-store";
 import { getStripe } from "@/lib/server/stripe";
+import { MAX_CART_LINES } from "@/lib/services/checkout";
 import { fulfillCheckoutSession } from "@/lib/services/orders";
 import { writeClient } from "@/sanity/lib/client";
 
@@ -45,7 +47,7 @@ export async function POST(req: Request) {
           (
             await stripe.checkout.sessions.listLineItems(sessionId, {
               expand: ["data.price.product"],
-              limit: 100,
+              limit: MAX_CART_LINES,
             })
           ).data,
         store: createSanityOrderStore(writeClient),
@@ -55,7 +57,11 @@ export async function POST(req: Request) {
     console.log(`checkout.session.completed ${session.id}: ${result.status}`);
     return NextResponse.json({ received: true, status: result.status });
   } catch (error) {
-    console.error("Error handling checkout.session.completed:", error);
+    // Payment taken but no order written: report it, then 500 so Stripe retries.
+    captureException(error, {
+      tags: { route: "stripe-webhook" },
+      extra: { sessionId: session.id },
+    });
     return NextResponse.json(
       { error: "Webhook handler failed" },
       { status: 500 },

@@ -14,7 +14,13 @@ export async function requireUser(): Promise<{
   return { userId, user };
 }
 
-export type AdminCheck =
+/** Session check only — no Clerk Backend API call. Use when the user object is not needed. */
+export async function requireUserId(): Promise<string | null> {
+  const { userId } = await auth();
+  return userId ?? null;
+}
+
+type AdminCheck =
   | { ok: true; userId: string }
   | { ok: false; status: 401 | 403 };
 

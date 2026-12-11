@@ -1,8 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
-import { clientIp } from "@/lib/server/http";
-import { newsletterRateLimiter } from "@/lib/server/rate-limits";
+import { withinRateLimit } from "@/lib/server/rate-limits";
 import { client, writeClient } from "@/sanity/lib/client";
 
 const MAX_EMAIL_LENGTH = 254; // RFC 5321 path limit
@@ -17,9 +15,7 @@ export async function subscribeNewsletter(email: string) {
   }
 
   try {
-    const { ok } = await newsletterRateLimiter.check(clientIp(await headers()));
-    newsletterRateLimiter.prune();
-    if (!ok) {
+    if (!(await withinRateLimit("newsletter"))) {
       return {
         success: false,
         message: "Too many attempts. Please try again in a minute.",

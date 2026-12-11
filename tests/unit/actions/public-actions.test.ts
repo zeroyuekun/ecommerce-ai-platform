@@ -5,13 +5,9 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   create: vi.fn(),
   commit: vi.fn(),
-  searchCheck: vi.fn(),
-  newsletterCheck: vi.fn(),
+  withinRateLimit: vi.fn(),
 }));
 
-vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-forwarded-for": "1.2.3.4" }),
-}));
 vi.mock("@/sanity/lib/client", () => ({
   client: { fetch: mocks.fetch },
   writeClient: {
@@ -20,8 +16,7 @@ vi.mock("@/sanity/lib/client", () => ({
   },
 }));
 vi.mock("@/lib/server/rate-limits", () => ({
-  searchRateLimiter: { check: mocks.searchCheck, prune: vi.fn() },
-  newsletterRateLimiter: { check: mocks.newsletterCheck, prune: vi.fn() },
+  withinRateLimit: mocks.withinRateLimit,
 }));
 
 import { subscribeNewsletter } from "@/lib/actions/newsletter";
@@ -29,8 +24,7 @@ import { recordSearch } from "@/lib/actions/search";
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
-  mocks.searchCheck.mockResolvedValue({ ok: true, retryAfter: 0 });
-  mocks.newsletterCheck.mockResolvedValue({ ok: true, retryAfter: 0 });
+  mocks.withinRateLimit.mockResolvedValue(true);
   mocks.fetch.mockResolvedValue(null);
   mocks.create.mockResolvedValue({});
 });
@@ -45,17 +39,17 @@ describe("recordSearch", () => {
     });
   });
 
-  it("keys the rate limit on the client IP and writes nothing when limited", async () => {
-    mocks.searchCheck.mockResolvedValue({ ok: false, retryAfter: 30 });
+  it("checks the search limit and writes nothing when limited", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
     await recordSearch("oak table");
-    expect(mocks.searchCheck).toHaveBeenCalledWith("1.2.3.4");
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith("search");
     expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
   it("ignores non-string input", async () => {
     await recordSearch(42 as unknown as string);
-    expect(mocks.searchCheck).not.toHaveBeenCalled();
+    expect(mocks.withinRateLimit).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
   });
 });
@@ -71,7 +65,7 @@ describe("subscribeNewsletter", () => {
   });
 
   it("returns a friendly message when rate limited", async () => {
-    mocks.newsletterCheck.mockResolvedValue({ ok: false, retryAfter: 40 });
+    mocks.withinRateLimit.mockResolvedValue(false);
     expect(await subscribeNewsletter("a@b.co")).toEqual({
       success: false,
       message: "Too many attempts. Please try again in a minute.",

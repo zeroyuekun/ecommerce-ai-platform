@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { StockBadge } from "@/components/app/StockBadge";
 import { COLOR_SWATCHES } from "@/lib/constants/filters";
-import { getEffectivePrice } from "@/lib/pricing";
+import { getEffectivePrice, isOnSale } from "@/lib/pricing";
 import { useCartActions } from "@/lib/store/cart-store-provider";
 import { useChatActions } from "@/lib/store/chat-store-provider";
 import { cn, formatPrice } from "@/lib/utils";
@@ -145,8 +145,7 @@ export function ProductInfo({
 }: ProductInfoProps) {
   const { openChatWithMessage } = useChatActions();
   const imageUrl = product.images?.[0]?.asset?.url;
-  const isOnSale =
-    product.salePrice != null && product.salePrice < (product.price ?? 0);
+  const onSale = isOnSale(product);
   const hasVariants = variants.length > 1;
 
   return (
@@ -168,7 +167,7 @@ export function ProductInfo({
 
       {/* Price */}
       <div className="mt-5">
-        {isOnSale ? (
+        {onSale ? (
           <div className="flex items-baseline gap-3">
             <p className="text-xl font-medium tracking-[0.02em] text-red-600 dark:text-red-400 sm:text-2xl">
               {formatPrice(product.salePrice)}

@@ -1,6 +1,6 @@
 import "server-only";
 
-export type JsonBodyResult =
+type JsonBodyResult =
   | { ok: true; value: unknown }
   | { ok: false; status: 400 | 413 };
 
@@ -20,7 +20,8 @@ export async function readJsonWithLimit(
   if (!request.body) return { ok: false, status: 400 };
 
   const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  let text = "";
   let total = 0;
   let next = await reader.read();
   while (!next.done) {
@@ -29,18 +30,12 @@ export async function readJsonWithLimit(
       await reader.cancel();
       return { ok: false, status: 413 };
     }
-    chunks.push(next.value);
+    text += decoder.decode(next.value, { stream: true });
     next = await reader.read();
   }
 
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
   try {
-    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+    return { ok: true, value: JSON.parse(text + decoder.decode()) };
   } catch {
     return { ok: false, status: 400 };
   }

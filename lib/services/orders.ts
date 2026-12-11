@@ -1,19 +1,14 @@
 import type Stripe from "stripe";
+import type { Order } from "@/sanity.types";
 
-export interface FulfilmentItem {
+interface FulfilmentItem {
   productId: string;
   quantity: number;
   unitPrice: number;
 }
 
-export interface OrderAddress {
-  name: string;
-  line1: string;
-  line2: string;
-  city: string;
-  postcode: string;
-  country: string;
-}
+/** The order document's address, field for field (generated from the schema). */
+type OrderAddress = Required<NonNullable<Order["address"]>>;
 
 export interface NewOrder {
   _id: string;
@@ -42,25 +37,23 @@ export interface FulfilmentDeps {
   makeOrderNumber?: (now: Date) => string;
 }
 
-export type FulfilmentResult =
+type FulfilmentResult =
   | { status: "created"; orderId: string; orderNumber: string }
   | { status: "duplicate"; orderId: string }
   | { status: "skipped-unpaid" };
 
 /** One checkout session → one order. A second create with this id fails. */
-export function orderIdForSession(sessionId: string): string {
+function orderIdForSession(sessionId: string): string {
   return `order-${sessionId}`;
 }
 
-export function makeOrderNumber(now: Date): string {
+function makeOrderNumber(now: Date): string {
   const time = now.getTime().toString(36).toUpperCase();
   const random = Math.random().toString(36).substring(2, 6).toUpperCase();
   return `ORD-${time}-${random}`;
 }
 
-export function toFulfilmentItems(
-  lineItems: Stripe.LineItem[],
-): FulfilmentItem[] {
+function toFulfilmentItems(lineItems: Stripe.LineItem[]): FulfilmentItem[] {
   return lineItems.map((li) => {
     const product = li.price?.product;
     const productId =
@@ -79,15 +72,26 @@ export function toFulfilmentItems(
   });
 }
 
-/** Ship-to address: Stripe stores it on collected_information when shipping is collected. */
-export function shippingAddressOf(
+/**
+ * Ship-to name and address. With shipping_address_collection Stripe puts them
+ * on collected_information; customer_details holds the billing details and is
+ * only the fallback. Raw Stripe shape, so the success page can use it as is.
+ */
+export function shipToOf(session: Stripe.Checkout.Session) {
+  const shipping = session.collected_information?.shipping_details;
+  return {
+    name: shipping?.name ?? session.customer_details?.name,
+    address: shipping?.address ?? session.customer_details?.address,
+  };
+}
+
+function shippingAddressOf(
   session: Stripe.Checkout.Session,
 ): OrderAddress | undefined {
-  const shipping = session.collected_information?.shipping_details;
-  const address = shipping?.address ?? session.customer_details?.address;
+  const { name, address } = shipToOf(session);
   if (!address) return undefined;
   return {
-    name: shipping?.name ?? session.customer_details?.name ?? "",
+    name: name ?? "",
     line1: address.line1 ?? "",
     line2: address.line2 ?? "",
     city: address.city ?? "",
