@@ -55,6 +55,29 @@ describe("buildAgentConfig — RAG on", () => {
     });
     expect(cfg.modelId).toContain("haiku");
   });
+
+  it("FREE_MODE routes the agent to Gemini with the Gemini-safe filterSearch schema", async () => {
+    const saved = {
+      free: process.env.FREE_MODE,
+      key: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    };
+    process.env.FREE_MODE = "true";
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY = "test-key";
+    try {
+      const { filterSearchToolGemini } = await import(
+        "@/lib/ai/tools/filter-search"
+      );
+      const cfg = buildAgentConfig({ userId: "u1" });
+      expect(cfg.modelId.startsWith("google/")).toBe(true);
+      expect(cfg.tools.filterSearch).toBe(filterSearchToolGemini);
+    } finally {
+      if (saved.free === undefined) delete process.env.FREE_MODE;
+      else process.env.FREE_MODE = saved.free;
+      if (saved.key === undefined)
+        delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+      else process.env.GOOGLE_GENERATIVE_AI_API_KEY = saved.key;
+    }
+  });
 });
 
 describe("buildAgentConfig — RAG off", () => {

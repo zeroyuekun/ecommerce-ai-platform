@@ -4,12 +4,17 @@ const mocks = vi.hoisted(() => ({
   assemble: vi.fn(),
   stream: vi.fn(),
   captureEvent: vi.fn(async () => {}),
+  generateText: vi.fn(),
 }));
 
 vi.mock("@/lib/ai/rag/context", () => ({ assembleContext: mocks.assemble }));
 vi.mock("ai", async (orig) => {
   const actual = await orig<typeof import("ai")>();
-  return { ...actual, createAgentUIStreamResponse: mocks.stream };
+  return {
+    ...actual,
+    createAgentUIStreamResponse: mocks.stream,
+    generateText: mocks.generateText,
+  };
 });
 vi.mock("@clerk/nextjs/server", () => ({
   auth: async () => ({ userId: "u1" }),
@@ -172,5 +177,43 @@ describe("POST /api/chat — Context Manager integration", () => {
     } as unknown as Request);
     expect(res.status).toBe(413);
     expect(mocks.stream).not.toHaveBeenCalled();
+  });
+
+  it("compactor calls the free utility model when FREE_MODE is on", async () => {
+    const saved = {
+      free: process.env.FREE_MODE,
+      key: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    };
+    process.env.RAG_ENABLED = "true";
+    process.env.FREE_MODE = "true";
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY = "test-key";
+    try {
+      mocks.assemble.mockResolvedValueOnce({
+        messages: [{ role: "user", content: "x" }],
+        compacted: false,
+        inputTokens: 10,
+      });
+      mocks.generateText.mockReset().mockResolvedValue({ text: "summary" });
+      await POST(
+        new Request("http://x", {
+          method: "POST",
+          headers: baseHeaders,
+          body: JSON.stringify({
+            messages: [{ role: "user", content: "hi" }],
+          }),
+        }),
+      );
+      const { compactor } = mocks.assemble.mock.calls[0][0];
+      await compactor([{ role: "user", content: "earlier turn" }]);
+      const { model } = mocks.generateText.mock.calls[0][0];
+      const { FREE_UTILITY_MODEL_ID } = await import("@/lib/ai/models");
+      expect(`google/${model.modelId}`).toBe(FREE_UTILITY_MODEL_ID);
+    } finally {
+      if (saved.free === undefined) delete process.env.FREE_MODE;
+      else process.env.FREE_MODE = saved.free;
+      if (saved.key === undefined)
+        delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+      else process.env.GOOGLE_GENERATIVE_AI_API_KEY = saved.key;
+    }
   });
 });
