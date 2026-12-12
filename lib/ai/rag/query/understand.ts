@@ -142,13 +142,14 @@ export const haikuUnderstandingFn: UnderstandingFn = async ({
   query,
   history,
 }) => {
-  const { gateway, generateObject } = await import("ai");
+  const { generateObject } = await import("ai");
+  const { utilityModel } = await import("@/lib/ai/models");
   const recent = history
     .slice(-3)
     .map((t) => `${t.role}: ${t.content}`)
     .join("\n");
   const result = await generateObject({
-    model: gateway("anthropic/claude-haiku-4.5"),
+    model: utilityModel(),
     schema: UNDERSTANDING_SCHEMA,
     prompt: `You are the query-understanding stage of a furniture-store RAG pipeline.
 

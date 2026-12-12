@@ -1,11 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
-import {
-  createAgentUIStreamResponse,
-  gateway,
-  generateText,
-  type UIMessage,
-} from "ai";
+import { createAgentUIStreamResponse, generateText, type UIMessage } from "ai";
 import { z } from "zod";
+import { utilityModel } from "@/lib/ai/models";
 import {
   assembleContext,
   type Compactor,
@@ -30,7 +26,7 @@ const RAG_SOFT_CAP = Number(process.env.RAG_SOFT_INPUT_TOKEN_CAP) || 16_000;
 
 const haikuCompactor: Compactor = async (toCompact) => {
   const result = await generateText({
-    model: gateway("anthropic/claude-haiku-4.5"),
+    model: utilityModel(),
     prompt: `Summarize the conversation below in 6 sentences or fewer. Preserve user constraints, preferences, and named entities verbatim.
 
 Conversation:

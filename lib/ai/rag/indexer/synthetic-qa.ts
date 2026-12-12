@@ -60,13 +60,14 @@ export async function generateSyntheticQa(
 }
 
 /**
- * Default generator using Vercel AI Gateway + Haiku. Live, not invoked in
- * unit tests. Exported separately so it can be swapped.
+ * Default generator using the utility model (Haiku, or Gemini in
+ * FREE_MODE). Exported separately so it can be swapped.
  */
 export const haikuQaGenerator: QaGenerator = async ({ product, count }) => {
-  const { gateway, generateObject } = await import("ai");
+  const { generateObject } = await import("ai");
+  const { utilityModel } = await import("@/lib/ai/models");
   const result = await generateObject({
-    model: gateway("anthropic/claude-haiku-4.5"),
+    model: utilityModel(),
     schema: QA_SCHEMA,
     prompt: `You are generating synthetic question-answer pairs to improve search recall for a furniture product.
 
